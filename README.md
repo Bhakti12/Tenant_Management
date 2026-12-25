@@ -23,6 +23,7 @@ Tenant_Management/
 │   ├── controller/                 # Route controllers
 │   ├── middleware/                 # Express middleware
 │   ├── model/
+│   │   ├── audit_log.model.js
 │   │   ├── background_job.model.js
 │   │   ├── comment.model.js
 │   │   ├── membership.model.js
@@ -74,8 +75,8 @@ npm install
 Create a `Backend/.env` file:
 
 ```env
-PORT=3000
-MONGO_URI=mongodb://localhost:27017/tenant
+PORT=
+MONGO_URI=
 ```
 
 Start the backend server (uses `nodemon index.js` from `Backend/package.json`):

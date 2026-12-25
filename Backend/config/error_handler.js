@@ -52,6 +52,24 @@ function normalizeError(err) {
     };
   }
 
+  if (err?.name === 'JsonWebTokenError') {
+    return {
+      statusCode: 401,
+      message: 'Invalid authentication token',
+      code: 'INVALID_TOKEN',
+      details: null,
+    };
+  }
+
+  if (err?.name === 'TokenExpiredError') {
+    return {
+      statusCode: 401,
+      message: 'Authentication token expired',
+      code: 'TOKEN_EXPIRED',
+      details: null,
+    };
+  }
+
   if (err?.name === 'ValidationError') {
     return {
       statusCode: 400,
