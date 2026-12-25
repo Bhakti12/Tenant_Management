@@ -31,3 +31,14 @@ export async function findUserById(id) {
     throw error;
   }
 }
+
+export async function updateUserById(id, update) {
+  try {
+    return await User.findByIdAndUpdate(id, update, {
+      returnDocument: 'after',
+      runValidators: true,
+    });
+  } catch (error) {
+    throw error;
+  }
+}

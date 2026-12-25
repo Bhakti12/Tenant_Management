@@ -1,49 +1,134 @@
-import { PERMISSION_DEFINITIONS } from '../config/rbac_config.js';
+import { PERMISSION_DEFINITIONS, ROLE_DEFINITIONS } from '../config/rbac_config.js';
+import GroupPermission from '../model/group_permission.model.js';
+import Permission from '../model/permission.model.js';
+import Role from '../model/role.model.js';
+import RolePermission from '../model/role_permission.model.js';
 import {
-  findAllPermissions,
-  upsertPermissions,
-} from '../repository/permission.repository.js';
-import { findRolePermissionsByRole } from '../repository/role_permission.repository.js';
-import { findUserPermissionsByUserInOrg } from '../repository/user_permission.repository.js';
+  findAllGroupPermissions,
+  findGroupPermissionByRole,
+  upsertGroupPermission,
+} from '../repository/group_permission.repository.js';
+import { findAllPermissions, upsertPermissions } from '../repository/permission.repository.js';
+import { findAllRoles, upsertRoles } from '../repository/role.repository.js';
+import {
+  findUserRolePermissions,
+  replaceUserRolePermissions,
+} from '../repository/role_permission.repository.js';
 
-export async function ensurePermissionsSeeded() {
+export async function ensureRbacSeeded() {
   try {
-    await upsertPermissions(PERMISSION_DEFINITIONS);
-    return await findAllPermissions();
+    await Promise.all([
+      Role.syncIndexes(),
+      Permission.syncIndexes(),
+      GroupPermission.syncIndexes(),
+      RolePermission.syncIndexes(),
+    ]);
+
+    await Promise.all([
+      upsertPermissions(PERMISSION_DEFINITIONS),
+      upsertRoles(ROLE_DEFINITIONS),
+    ]);
+
+    const [allPermissions, allRoles] = await Promise.all([
+      findAllPermissions(),
+      findAllRoles(),
+    ]);
+
+    const permIdByKey = new Map(allPermissions.map((perm) => [perm.key, perm._id]));
+    const roleByName = new Map(allRoles.map((role) => [role.name, role]));
+
+    for (const def of ROLE_DEFINITIONS) {
+      const roleDoc = roleByName.get(def.name);
+      if (!roleDoc) continue;
+
+      const permissionIds = def.permissions
+        .map((key) => permIdByKey.get(key))
+        .filter(Boolean);
+
+      await upsertGroupPermission(roleDoc._id, permissionIds);
+    }
+
+    const groupPermissions = await findAllGroupPermissions();
+
+    return {
+      permissions: allPermissions,
+      roles: allRoles,
+      groupPermissions,
+    };
   } catch (error) {
     throw error;
   }
 }
 
-export function computeEffectivePermissions(rolePermissionDocs, userPermissionDocs) {
+export async function seedUserRolePermissionsFromGroup(organizationId, userId, roleId) {
   try {
-    const roleDefaults = rolePermissionDocs
-      .map((item) => item.permissionId?.key)
-      .filter(Boolean);
+    const [allPermissions, groupPermission] = await Promise.all([
+      findAllPermissions(),
+      findGroupPermissionByRole(roleId),
+    ]);
 
-    const effectiveSet = new Set(roleDefaults);
+    const defaultPermIdSet = new Set(
+      (groupPermission?.permissions || []).map((perm) => perm._id.toString())
+    );
+
+    const items = allPermissions.map((perm) => ({
+      organizationId,
+      userId,
+      roleId,
+      permissionId: perm._id,
+      assigned: defaultPermIdSet.has(perm._id.toString()) ? 1 : 0,
+    }));
+
+    return await replaceUserRolePermissions(organizationId, userId, items);
+  } catch (error) {
+    throw error;
+  }
+}
+
+export function computeEffectivePermissions(groupPermissionDoc, userRolePermissionDocs) {
+  try {
+    const rolePermissions = (groupPermissionDoc?.permissions || [])
+      .map((perm) => perm?.key)
+      .filter(Boolean);
+    const defaultSet = new Set(rolePermissions);
+
+    if (!userRolePermissionDocs || userRolePermissionDocs.length === 0) {
+      return {
+        rolePermissions,
+        overrides: [],
+        effectivePermissions: rolePermissions,
+        assignedPermissions: rolePermissions.map((key) => ({ key, assigned: 1 })),
+      };
+    }
+
+    const effectivePermissions = [];
+    const assignedPermissions = [];
     const overrides = [];
 
-    for (const override of userPermissionDocs) {
-      const key = override.permissionId?.key;
+    for (const row of userRolePermissionDocs) {
+      const key = row.permissionId?.key;
       if (!key) continue;
 
-      overrides.push({
-        key,
-        effect: override.effect,
-      });
+      const assigned = row.assigned === 1 ? 1 : 0;
+      assignedPermissions.push({ key, assigned });
 
-      if (override.effect === 'allow') {
-        effectiveSet.add(key);
-      } else if (override.effect === 'deny') {
-        effectiveSet.delete(key);
+      if (assigned === 1) {
+        effectivePermissions.push(key);
+      }
+
+      const isDefault = defaultSet.has(key);
+      if (assigned === 1 && !isDefault) {
+        overrides.push({ key, assigned: 1, effect: 'allow' });
+      } else if (assigned === 0 && isDefault) {
+        overrides.push({ key, assigned: 0, effect: 'deny' });
       }
     }
 
     return {
-      rolePermissions: roleDefaults,
+      rolePermissions,
       overrides,
-      effectivePermissions: Array.from(effectiveSet),
+      effectivePermissions,
+      assignedPermissions,
     };
   } catch (error) {
     throw error;
@@ -52,12 +137,12 @@ export function computeEffectivePermissions(rolePermissionDocs, userPermissionDo
 
 export async function getEffectivePermissionsForUser(organizationId, userId, roleId) {
   try {
-    const [rolePermissionDocs, userPermissionDocs] = await Promise.all([
-      findRolePermissionsByRole(organizationId, roleId),
-      findUserPermissionsByUserInOrg(organizationId, userId),
+    const [groupPermissionDoc, userRolePermissionDocs] = await Promise.all([
+      findGroupPermissionByRole(roleId),
+      findUserRolePermissions(organizationId, userId),
     ]);
 
-    return computeEffectivePermissions(rolePermissionDocs, userPermissionDocs);
+    return computeEffectivePermissions(groupPermissionDoc, userRolePermissionDocs);
   } catch (error) {
     throw error;
   }

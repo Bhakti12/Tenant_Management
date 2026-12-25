@@ -26,14 +26,14 @@ Tenant_Management/
 │   │   ├── audit_log.model.js
 │   │   ├── background_job.model.js
 │   │   ├── comment.model.js
+│   │   ├── group_permission.model.js
 │   │   ├── membership.model.js
 │   │   ├── organization.model.js
 │   │   ├── permission.model.js
 │   │   ├── role.model.js
 │   │   ├── role_permission.model.js
 │   │   ├── ticket.model.js
-│   │   ├── user.model.js
-│   │   └── user_permission.model.js
+│   │   └── user.model.js
 │   ├── repository/                 # Data access layer
 │   ├── route/                      # API route definitions
 │   ├── service/                    # Business logic layer

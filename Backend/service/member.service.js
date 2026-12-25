@@ -2,6 +2,10 @@ import bcrypt from 'bcryptjs';
 import { AppError } from '../config/error_handler.js';
 import { PERMISSIONS, ROLES } from '../config/rbac_config.js';
 import {
+  findAllGroupPermissions,
+  findGroupPermissionByRole,
+} from '../repository/group_permission.repository.js';
+import {
   countActiveMembersByRole,
   createMembership,
   findMembershipByIdInOrg,
@@ -9,24 +13,25 @@ import {
   findMembershipsByOrg,
   updateMembershipByIdInOrg,
 } from '../repository/membership.repository.js';
-import { findAllPermissions, findPermissionsByKeys } from '../repository/permission.repository.js';
-import { findRolePermissionsByOrg, findRolePermissionsByRole } from '../repository/role_permission.repository.js';
-import { findRoleByOrgAndName, findRolesByOrg } from '../repository/role.repository.js';
-import { createUser, findUserByEmail } from '../repository/user.repository.js';
+import { findAllPermissions } from '../repository/permission.repository.js';
+import { findAllRoles, findRoleByName } from '../repository/role.repository.js';
 import {
-  deleteUserPermissionsInOrg,
-  findUserPermissionsByOrg,
-  findUserPermissionsByUserInOrg,
-  replaceUserPermissionsInOrg,
-} from '../repository/user_permission.repository.js';
-import { computeEffectivePermissions, getEffectivePermissionsForUser } from './permission.service.js';
+  deleteUserRolePermissions,
+  findOrgRolePermissions,
+  findUserRolePermissions,
+  replaceUserRolePermissions,
+} from '../repository/role_permission.repository.js';
+import { createUser, findUserByEmail, updateUserById } from '../repository/user.repository.js';
+import {
+  computeEffectivePermissions,
+  getEffectivePermissionsForUser,
+  seedUserRolePermissionsFromGroup,
+} from './permission.service.js';
 
-function formatMemberRecord(membership, rolePermissionDocs, userPermissionDocs) {
+function formatMemberRecord(membership, groupPermissionDoc, userRolePermissionDocs) {
   try {
-    const { rolePermissions, overrides, effectivePermissions } = computeEffectivePermissions(
-      rolePermissionDocs,
-      userPermissionDocs
-    );
+    const { rolePermissions, overrides, effectivePermissions, assignedPermissions } =
+      computeEffectivePermissions(groupPermissionDoc, userRolePermissionDocs);
 
     return {
       id: membership._id,
@@ -35,6 +40,7 @@ function formatMemberRecord(membership, rolePermissionDocs, userPermissionDocs) 
       email: membership.userId?.email,
       status: membership.status,
       joinedAt: membership.joinedAt,
+      groupPermissionId: membership.groupPermissionId?._id || groupPermissionDoc?._id || null,
       role: {
         id: membership.roleId?._id,
         name: membership.roleId?.name,
@@ -42,6 +48,7 @@ function formatMemberRecord(membership, rolePermissionDocs, userPermissionDocs) 
       },
       rolePermissions,
       overrides,
+      assignedPermissions,
       effectivePermissions,
     };
   } catch (error) {
@@ -51,49 +58,46 @@ function formatMemberRecord(membership, rolePermissionDocs, userPermissionDocs) 
 
 export async function listOrganizationMembers(organizationId) {
   try {
-    const [memberships, roles, permissions, rolePermissionDocs, userPermissionDocs] =
+    const [memberships, roles, permissions, groupPermissions, orgRolePermissions] =
       await Promise.all([
         findMembershipsByOrg(organizationId),
-        findRolesByOrg(organizationId),
+        findAllRoles(),
         findAllPermissions(),
-        findRolePermissionsByOrg(organizationId),
-        findUserPermissionsByOrg(organizationId),
+        findAllGroupPermissions(),
+        findOrgRolePermissions(organizationId),
       ]);
 
-    const rolePermByRoleId = new Map();
-    for (const rp of rolePermissionDocs) {
-      const key = rp.roleId.toString();
-      if (!rolePermByRoleId.has(key)) {
-        rolePermByRoleId.set(key, []);
-      }
-      rolePermByRoleId.get(key).push(rp);
-    }
+    const groupPermByRoleId = new Map(
+      groupPermissions.map((gp) => [gp.roleId.toString(), gp])
+    );
 
-    const userPermByUserId = new Map();
-    for (const up of userPermissionDocs) {
-      const key = up.userId.toString();
-      if (!userPermByUserId.has(key)) {
-        userPermByUserId.set(key, []);
+    const rolePermByUserId = new Map();
+    for (const row of orgRolePermissions) {
+      const key = row.userId.toString();
+      if (!rolePermByUserId.has(key)) {
+        rolePermByUserId.set(key, []);
       }
-      userPermByUserId.get(key).push(up);
+      rolePermByUserId.get(key).push(row);
     }
 
     const members = memberships.map((membership) =>
       formatMemberRecord(
         membership,
-        rolePermByRoleId.get(membership.roleId?._id.toString()) || [],
-        userPermByUserId.get(membership.userId?._id.toString()) || []
+        groupPermByRoleId.get(membership.roleId?._id.toString()),
+        rolePermByUserId.get(membership.userId?._id.toString()) || []
       )
     );
 
-    const formattedRoles = roles.map((roleDoc) => ({
-      id: roleDoc._id,
-      name: roleDoc.name,
-      description: roleDoc.description,
-      defaultPermissions: (rolePermByRoleId.get(roleDoc._id.toString()) || [])
-        .map((rp) => rp.permissionId?.key)
-        .filter(Boolean),
-    }));
+    const formattedRoles = roles.map((roleDoc) => {
+      const gp = groupPermByRoleId.get(roleDoc._id.toString());
+      return {
+        id: roleDoc._id,
+        name: roleDoc.name,
+        description: roleDoc.description,
+        groupPermissionId: gp?._id || null,
+        defaultPermissions: (gp?.permissions || []).map((perm) => perm.key),
+      };
+    });
 
     const formattedPermissions = permissions.map((perm) => ({
       id: perm._id,
@@ -115,11 +119,13 @@ export async function listOrganizationMembers(organizationId) {
 export async function addOrganizationMember(organizationId, { name, email, password, role }) {
   try {
     const normalizedEmail = email.trim().toLowerCase();
-    const targetRole = await findRoleByOrgAndName(organizationId, role);
+    const targetRole = await findRoleByName(role);
 
     if (!targetRole) {
-      throw new AppError('Role not found in organization', 404, 'ROLE_NOT_FOUND');
+      throw new AppError('Role not found', 404, 'ROLE_NOT_FOUND');
     }
+
+    const groupPermission = await findGroupPermissionByRole(targetRole._id);
 
     let user = await findUserByEmail(normalizedEmail);
     if (!user) {
@@ -136,6 +142,13 @@ export async function addOrganizationMember(organizationId, { name, email, passw
         name: name.trim(),
         email: normalizedEmail,
         password: hashedPassword,
+        roleId: targetRole._id,
+        groupPermissionId: groupPermission?._id || null,
+      });
+    } else {
+      user = await updateUserById(user._id, {
+        roleId: targetRole._id,
+        groupPermissionId: groupPermission?._id || null,
       });
     }
 
@@ -150,9 +163,9 @@ export async function addOrganizationMember(organizationId, { name, email, passw
 
     let membership;
     if (existingMembership) {
-      await deleteUserPermissionsInOrg(organizationId, user._id);
       membership = await updateMembershipByIdInOrg(existingMembership._id, organizationId, {
         roleId: targetRole._id,
+        groupPermissionId: groupPermission?._id || null,
         status: 'active',
         joinedAt: new Date(),
       });
@@ -161,18 +174,17 @@ export async function addOrganizationMember(organizationId, { name, email, passw
         organizationId,
         userId: user._id,
         roleId: targetRole._id,
+        groupPermissionId: groupPermission?._id || null,
         status: 'active',
         joinedAt: new Date(),
       });
       membership = await findMembershipByIdInOrg(created._id, organizationId);
     }
 
-    const [rolePermissionDocs, userPermissionDocs] = await Promise.all([
-      findRolePermissionsByRole(organizationId, targetRole._id),
-      findUserPermissionsByUserInOrg(organizationId, user._id),
-    ]);
+    await seedUserRolePermissionsFromGroup(organizationId, user._id, targetRole._id);
+    const userRolePermissions = await findUserRolePermissions(organizationId, user._id);
 
-    const member = formatMemberRecord(membership, rolePermissionDocs, userPermissionDocs);
+    const member = formatMemberRecord(membership, groupPermission, userRolePermissions);
 
     return {
       member,
@@ -201,9 +213,9 @@ export async function changeMemberRole(organizationId, memberId, { role }) {
       throw new AppError('Member not found in organization', 404, 'MEMBER_NOT_FOUND');
     }
 
-    const targetRole = await findRoleByOrgAndName(organizationId, role);
+    const targetRole = await findRoleByName(role);
     if (!targetRole) {
-      throw new AppError('Role not found in organization', 404, 'ROLE_NOT_FOUND');
+      throw new AppError('Role not found', 404, 'ROLE_NOT_FOUND');
     }
 
     const previousRoleName = membership.roleId?.name;
@@ -218,14 +230,30 @@ export async function changeMemberRole(organizationId, memberId, { role }) {
       }
     }
 
-    await deleteUserPermissionsInOrg(organizationId, membership.userId._id);
+    const groupPermission = await findGroupPermissionByRole(targetRole._id);
 
-    const updatedMembership = await updateMembershipByIdInOrg(membership._id, organizationId, {
-      roleId: targetRole._id,
-    });
+    const [updatedMembership] = await Promise.all([
+      updateMembershipByIdInOrg(membership._id, organizationId, {
+        roleId: targetRole._id,
+        groupPermissionId: groupPermission?._id || null,
+      }),
+      updateUserById(membership.userId._id, {
+        roleId: targetRole._id,
+        groupPermissionId: groupPermission?._id || null,
+      }),
+    ]);
 
-    const rolePermissionDocs = await findRolePermissionsByRole(organizationId, targetRole._id);
-    const member = formatMemberRecord(updatedMembership, rolePermissionDocs, []);
+    await seedUserRolePermissionsFromGroup(
+      organizationId,
+      membership.userId._id,
+      targetRole._id
+    );
+    const userRolePermissions = await findUserRolePermissions(
+      organizationId,
+      membership.userId._id
+    );
+
+    const member = formatMemberRecord(updatedMembership, groupPermission, userRolePermissions);
 
     return {
       member,
@@ -245,7 +273,7 @@ export async function changeMemberRole(organizationId, memberId, { role }) {
 
 export async function updateMemberPermissions(
   organizationId,
-  actorUserId,
+  _actorUserId,
   memberId,
   { permissions }
 ) {
@@ -271,59 +299,28 @@ export async function updateMemberPermissions(
       }
     }
 
-    const [rolePermissionDocs, previousPermResult] = await Promise.all([
-      findRolePermissionsByRole(organizationId, membership.roleId._id),
+    const [allPermissions, groupPermission, previousPermResult] = await Promise.all([
+      findAllPermissions(),
+      findGroupPermissionByRole(membership.roleId._id),
       getEffectivePermissionsForUser(organizationId, membership.userId._id, membership.roleId._id),
     ]);
 
-    const roleDefaultKeys = new Set(
-      rolePermissionDocs.map((rp) => rp.permissionId?.key).filter(Boolean)
-    );
-    const allPermissionDocs = await findPermissionsByKeys(
-      Array.from(new Set([...uniqueRequested, ...roleDefaultKeys]))
-    );
-
     const requestedSet = new Set(uniqueRequested);
-    const permIdByKey = new Map(allPermissionDocs.map((perm) => [perm.key, perm._id]));
-    const overridesToInsert = [];
+    const items = allPermissions.map((perm) => ({
+      organizationId,
+      userId: membership.userId._id,
+      roleId: membership.roleId._id,
+      permissionId: perm._id,
+      assigned: requestedSet.has(perm.key) ? 1 : 0,
+    }));
 
-    for (const defaultKey of roleDefaultKeys) {
-      if (!requestedSet.has(defaultKey)) {
-        const permissionId = permIdByKey.get(defaultKey);
-        if (permissionId) {
-          overridesToInsert.push({
-            organizationId,
-            userId: membership.userId._id,
-            permissionId,
-            effect: 'deny',
-            createdBy: actorUserId,
-          });
-        }
-      }
-    }
+    await replaceUserRolePermissions(organizationId, membership.userId._id, items);
 
-    for (const reqKey of requestedSet) {
-      if (!roleDefaultKeys.has(reqKey)) {
-        const permissionId = permIdByKey.get(reqKey);
-        if (permissionId) {
-          overridesToInsert.push({
-            organizationId,
-            userId: membership.userId._id,
-            permissionId,
-            effect: 'allow',
-            createdBy: actorUserId,
-          });
-        }
-      }
-    }
-
-    await replaceUserPermissionsInOrg(organizationId, membership.userId._id, overridesToInsert);
-
-    const updatedUserPermissionDocs = await findUserPermissionsByUserInOrg(
+    const updatedRolePermissions = await findUserRolePermissions(
       organizationId,
       membership.userId._id
     );
-    const member = formatMemberRecord(membership, rolePermissionDocs, updatedUserPermissionDocs);
+    const member = formatMemberRecord(membership, groupPermission, updatedRolePermissions);
 
     return {
       member,
@@ -369,7 +366,7 @@ export async function removeMember(organizationId, actorUserId, memberId) {
 
     await Promise.all([
       updateMembershipByIdInOrg(membership._id, organizationId, { status: 'removed' }),
-      deleteUserPermissionsInOrg(organizationId, membership.userId._id),
+      deleteUserRolePermissions(organizationId, membership.userId._id),
     ]);
 
     return {

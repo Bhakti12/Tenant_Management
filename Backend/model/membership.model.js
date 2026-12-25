@@ -16,6 +16,11 @@ const membershipSchema = new mongoose.Schema({
     ref: 'Role',
     required: true,
   },
+  groupPermissionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'GroupPermission',
+    default: null,
+  },
   status: {
     type: String,
     enum: ['active', 'invited', 'removed'],

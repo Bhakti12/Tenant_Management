@@ -36,7 +36,7 @@ router.patch(
 router.put(
   '/:memberId/permissions',
   validateUpdateMemberPermissions,
-  auditLog({ action: 'MEMBER_PERMISSIONS_UPDATED', entity: 'USER_PERMISSION' }),
+  auditLog({ action: 'MEMBER_PERMISSIONS_UPDATED', entity: 'ROLE_PERMISSION' }),
   updateMemberPermissionsController
 );
 router.delete(

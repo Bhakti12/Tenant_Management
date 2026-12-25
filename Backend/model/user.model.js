@@ -19,6 +19,16 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false,
     },
+    roleId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Role',
+      default: null,
+    },
+    groupPermissionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'GroupPermission',
+      default: null,
+    },
   },
   {
     timestamps: true,

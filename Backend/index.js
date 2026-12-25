@@ -7,7 +7,7 @@ import errorHandler, { AppError } from './config/error_handler.js';
 import sendResponse from './config/response_handler.js';
 import authRoutes from './route/auth.route.js';
 import memberRoutes from './route/member.route.js';
-import { ensurePermissionsSeeded } from './service/permission.service.js';
+import { ensureRbacSeeded } from './service/permission.service.js';
 
 const app = express();
 
@@ -48,7 +48,7 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await connectDB();
-    await ensurePermissionsSeeded();
+    await ensureRbacSeeded();
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
     });

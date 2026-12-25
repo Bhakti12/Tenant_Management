@@ -19,8 +19,9 @@ export async function findMembershipByOrgAndUser(organizationId, userId) {
 export async function findMembershipByIdInOrg(id, organizationId) {
   try {
     return await Membership.findOne({ _id: id, organizationId })
-      .populate('userId', 'name email')
-      .populate('roleId', 'name description');
+      .populate('userId', 'name email roleId groupPermissionId')
+      .populate('roleId', 'name description')
+      .populate('groupPermissionId');
   } catch (error) {
     throw error;
   }
@@ -34,9 +35,10 @@ export async function findActiveMembershipForAuth(membershipId, organizationId, 
       userId,
       status: 'active',
     })
-      .populate('userId', 'name email')
+      .populate('userId', 'name email roleId groupPermissionId')
       .populate('organizationId', 'name slug settings')
-      .populate('roleId', 'name description');
+      .populate('roleId', 'name description')
+      .populate('groupPermissionId');
   } catch (error) {
     throw error;
   }
@@ -46,7 +48,8 @@ export async function findActiveMembershipsByUser(userId) {
   try {
     return await Membership.find({ userId, status: 'active' })
       .populate('organizationId', 'name slug settings')
-      .populate('roleId', 'name description');
+      .populate('roleId', 'name description')
+      .populate('groupPermissionId');
   } catch (error) {
     throw error;
   }
@@ -55,8 +58,9 @@ export async function findActiveMembershipsByUser(userId) {
 export async function findMembershipsByOrg(organizationId) {
   try {
     return await Membership.find({ organizationId, status: { $ne: 'removed' } })
-      .populate('userId', 'name email')
+      .populate('userId', 'name email roleId groupPermissionId')
       .populate('roleId', 'name description')
+      .populate('groupPermissionId')
       .sort({ joinedAt: 1, _id: 1 });
   } catch (error) {
     throw error;
@@ -81,8 +85,9 @@ export async function updateMembershipByIdInOrg(id, organizationId, update) {
       returnDocument: 'after',
       runValidators: true,
     })
-      .populate('userId', 'name email')
-      .populate('roleId', 'name description');
+      .populate('userId', 'name email roleId groupPermissionId')
+      .populate('roleId', 'name description')
+      .populate('groupPermissionId');
   } catch (error) {
     throw error;
   }

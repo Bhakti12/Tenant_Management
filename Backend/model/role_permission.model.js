@@ -7,6 +7,11 @@ const rolePermissionSchema = new mongoose.Schema(
       ref: 'Organization',
       required: true,
     },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
     roleId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Role',
@@ -17,19 +22,23 @@ const rolePermissionSchema = new mongoose.Schema(
       ref: 'Permission',
       required: true,
     },
+    assigned: {
+      type: Number,
+      enum: [0, 1],
+      default: 0,
+      required: true,
+    },
   },
   {
-    timestamps: {
-      createdAt: true,
-      updatedAt: false,
-    },
+    timestamps: true,
   }
 );
 
 rolePermissionSchema.index(
-  { organizationId: 1, roleId: 1, permissionId: 1 },
+  { organizationId: 1, userId: 1, permissionId: 1 },
   { unique: true }
 );
+rolePermissionSchema.index({ organizationId: 1, userId: 1, assigned: 1 });
 
 const RolePermission = mongoose.model('RolePermission', rolePermissionSchema);
 

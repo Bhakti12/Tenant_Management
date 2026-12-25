@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { JWT_EXPIRES_IN, JWT_SECRET } from '../config/env_config.js';
 import { AppError } from '../config/error_handler.js';
-import { ROLE_DEFINITIONS, ROLES } from '../config/rbac_config.js';
+import { ROLES } from '../config/rbac_config.js';
 import {
   createMembership,
   findActiveMembershipsByUser,
@@ -12,14 +12,16 @@ import {
   createOrganization,
   findOrganizationBySlug,
 } from '../repository/organization.repository.js';
-import { insertManyRolePermissions } from '../repository/role_permission.repository.js';
-import { insertManyRoles } from '../repository/role.repository.js';
 import {
   createUser,
   findUserByEmail,
   findUserByEmailWithPassword,
 } from '../repository/user.repository.js';
-import { ensurePermissionsSeeded, getEffectivePermissionsForUser } from './permission.service.js';
+import {
+  ensureRbacSeeded,
+  getEffectivePermissionsForUser,
+  seedUserRolePermissionsFromGroup,
+} from './permission.service.js';
 
 function signAuthToken(payload) {
   try {
@@ -49,7 +51,7 @@ async function generateUniqueSlug(name) {
   }
 }
 
-function formatAuthSession({ token, user, organization, role, permissions }) {
+function formatAuthSession({ token, user, organization, role, groupPermissionId, permissions }) {
   try {
     return {
       token,
@@ -57,6 +59,8 @@ function formatAuthSession({ token, user, organization, role, permissions }) {
         id: user._id,
         name: user.name,
         email: user.email,
+        roleId: role._id,
+        groupPermissionId,
       },
       organization: {
         id: organization._id,
@@ -85,16 +89,27 @@ export async function signup({ organizationName, name, email, password }) {
       throw new AppError('Email is already registered', 409, 'EMAIL_ALREADY_EXISTS');
     }
 
-    const [hashedPassword, slug, allPermissions] = await Promise.all([
+    const [hashedPassword, slug, rbac] = await Promise.all([
       bcrypt.hash(password, 10),
       generateUniqueSlug(organizationName),
-      ensurePermissionsSeeded(),
+      ensureRbacSeeded(),
     ]);
+
+    const adminRole = rbac.roles.find((roleDoc) => roleDoc.name === ROLES.ADMIN);
+    if (!adminRole) {
+      throw new AppError('Admin role not initialized', 500, 'RBAC_INIT_ERROR');
+    }
+
+    const adminGroupPermission = rbac.groupPermissions.find(
+      (gp) => gp.roleId.toString() === adminRole._id.toString()
+    );
 
     const user = await createUser({
       name: name.trim(),
       email: normalizedEmail,
       password: hashedPassword,
+      roleId: adminRole._id,
+      groupPermissionId: adminGroupPermission?._id || null,
     });
 
     const organization = await createOrganization({
@@ -102,47 +117,22 @@ export async function signup({ organizationName, name, email, password }) {
       slug,
     });
 
-    const createdRoles = await insertManyRoles(
-      ROLE_DEFINITIONS.map((def) => ({
-        name: def.name,
-        description: def.description,
-        organizationId: organization._id,
-        isSystemRole: def.isSystemRole,
-      }))
-    );
-
-    const permissionMap = new Map(allPermissions.map((perm) => [perm.key, perm._id]));
-    const roleMap = new Map(createdRoles.map((roleDoc) => [roleDoc.name, roleDoc]));
-
-    const rolePermissionDocs = [];
-    for (const def of ROLE_DEFINITIONS) {
-      const roleDoc = roleMap.get(def.name);
-      for (const permKey of def.permissions) {
-        const permissionId = permissionMap.get(permKey);
-        if (roleDoc && permissionId) {
-          rolePermissionDocs.push({
-            organizationId: organization._id,
-            roleId: roleDoc._id,
-            permissionId,
-          });
-        }
-      }
-    }
-
-    if (rolePermissionDocs.length > 0) {
-      await insertManyRolePermissions(rolePermissionDocs);
-    }
-
-    const adminRole = roleMap.get(ROLES.ADMIN);
-    const adminDef = ROLE_DEFINITIONS.find((def) => def.name === ROLES.ADMIN);
-
     const membership = await createMembership({
       organizationId: organization._id,
       userId: user._id,
       roleId: adminRole._id,
+      groupPermissionId: adminGroupPermission?._id || null,
       status: 'active',
       joinedAt: new Date(),
     });
+
+    await seedUserRolePermissionsFromGroup(organization._id, user._id, adminRole._id);
+
+    const { effectivePermissions } = await getEffectivePermissionsForUser(
+      organization._id,
+      user._id,
+      adminRole._id
+    );
 
     const token = signAuthToken({
       userId: user._id.toString(),
@@ -155,7 +145,8 @@ export async function signup({ organizationName, name, email, password }) {
       user,
       organization,
       role: adminRole,
-      permissions: adminDef ? adminDef.permissions : [],
+      groupPermissionId: adminGroupPermission?._id || null,
+      permissions: effectivePermissions,
     });
   } catch (error) {
     throw error;
@@ -210,6 +201,7 @@ export async function login({ email, password, organizationId }) {
       user,
       organization,
       role,
+      groupPermissionId: selectedMembership.groupPermissionId?._id || user.groupPermissionId || null,
       permissions: effectivePermissions,
     });
   } catch (error) {
@@ -224,6 +216,9 @@ export function formatCurrentSession(auth) {
         id: auth.user._id,
         name: auth.user.name,
         email: auth.user.email,
+        roleId: auth.role._id,
+        groupPermissionId:
+          auth.membership.groupPermissionId?._id || auth.user.groupPermissionId || null,
       },
       organization: {
         id: auth.organization._id,

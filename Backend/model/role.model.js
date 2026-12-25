@@ -5,28 +5,23 @@ const roleSchema = new mongoose.Schema(
     name: {
       type: String,
       required: true,
+      unique: true,
       trim: true,
+      lowercase: true,
     },
     description: {
       type: String,
       trim: true,
     },
-    organizationId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Organization',
-      default: null,
-    },
     isSystemRole: {
       type: Boolean,
-      default: false,
+      default: true,
     },
   },
   {
     timestamps: true,
   }
 );
-
-roleSchema.index({ organizationId: 1, name: 1 });
 
 const Role = mongoose.model('Role', roleSchema);
 
