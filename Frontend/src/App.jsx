@@ -1,67 +1,138 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { authApi, setStoredToken } from './api/client';
+import AppLayout from './components/AppLayout';
 import AuthForm from './components/AuthForm';
-
-const SESSION_KEY = 'tm_session';
-
-function getStoredSession() {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
+import CreateMemberPage from './pages/CreateMemberPage';
+import EditMemberPermissionsPage from './pages/EditMemberPermissionsPage';
+import MembersListPage from './pages/MembersListPage';
+import MyPermissionsPage from './pages/MyPermissionsPage';
 
 function App() {
-  const [user, setUser] = useState(getStoredSession);
-  const [statusMessage, setStatusMessage] = useState('');
+  const [session, setSession] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
 
-  function handleAuthSuccess(authenticatedUser, action) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(authenticatedUser));
-    setUser(authenticatedUser);
-    setStatusMessage(
-      action === 'signup'
-        ? 'Account created and logged in.'
-        : 'Logged in successfully.'
+  const refreshSession = useCallback(async () => {
+    try {
+      const data = await authApi.me();
+      setSession(data);
+    } catch {
+      setStoredToken(null);
+      setSession(null);
+    } finally {
+      setCheckingSession(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    authApi
+      .me()
+      .then((data) => {
+        if (!cancelled) {
+          setSession(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStoredToken(null);
+          setSession(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCheckingSession(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function handleAuthSuccess(authSession) {
+    setSession(authSession);
+  }
+
+  async function handleLogout() {
+    try {
+      await authApi.logout();
+    } catch {
+    } finally {
+      setStoredToken(null);
+      setSession(null);
+    }
+  }
+
+  if (checkingSession) {
+    return (
+      <main className="min-h-screen bg-neutral-950 text-white flex items-center justify-center p-4">
+        <div className="rounded-xl bg-orange-500/10 border border-orange-500/30 px-6 py-4 text-sm text-orange-200">
+          Loading workspace...
+        </div>
+      </main>
     );
   }
 
-  function handleLogout() {
-    localStorage.removeItem(SESSION_KEY);
-    setUser(null);
-    setStatusMessage('');
-  }
+  const canManageMembers = Boolean(session?.permissions?.includes('member:manage'));
 
   return (
-    <main className="min-h-screen bg-neutral-950 text-white flex items-center justify-center p-4">
-      {user ? (
-        <section className="w-full max-w-md rounded-2xl bg-orange-500/10 p-6 sm:p-8 text-orange-50 border border-orange-500/30 backdrop-blur-sm shadow-2xl">
-          <p className="text-xs font-semibold uppercase tracking-widest text-orange-400">
-            Authenticated
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-white">
-            Welcome, {user.name}
-          </h1>
-          <p className="mt-1 text-sm text-orange-200/70">
-            {user.email}
-          </p>
-          {statusMessage && (
-            <div className="mt-4 rounded-lg bg-orange-500/15 px-4 py-2.5 text-sm font-medium text-orange-200 border border-orange-500/30">
-              {statusMessage}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="mt-6 w-full rounded-lg bg-orange-600/80 hover:bg-orange-500/90 py-2.5 text-sm font-semibold text-white border border-orange-400/40 transition cursor-pointer"
-          >
-            Log Out
-          </button>
-        </section>
-      ) : (
-        <AuthForm onAuthSuccess={handleAuthSuccess} />
-      )}
-    </main>
+    <BrowserRouter>
+      <Routes>
+        {!session ? (
+          <>
+            <Route
+              path="/auth"
+              element={
+                <main className="min-h-screen bg-neutral-950 text-white flex items-center justify-center p-4 sm:p-6">
+                  <AuthForm onAuthSuccess={handleAuthSuccess} />
+                </main>
+              }
+            />
+            <Route path="*" element={<Navigate to="/auth" replace />} />
+          </>
+        ) : (
+          <Route element={<AppLayout session={session} onLogout={handleLogout} />}>
+            <Route path="/permissions" element={<MyPermissionsPage session={session} />} />
+            <Route
+              path="/members"
+              element={
+                canManageMembers ? (
+                  <MembersListPage session={session} onRefreshSession={refreshSession} />
+                ) : (
+                  <Navigate to="/permissions" replace />
+                )
+              }
+            />
+            <Route
+              path="/members/new"
+              element={
+                canManageMembers ? (
+                  <CreateMemberPage />
+                ) : (
+                  <Navigate to="/permissions" replace />
+                )
+              }
+            />
+            <Route
+              path="/members/:memberId/permissions"
+              element={
+                canManageMembers ? (
+                  <EditMemberPermissionsPage
+                    session={session}
+                    onRefreshSession={refreshSession}
+                  />
+                ) : (
+                  <Navigate to="/permissions" replace />
+                )
+              }
+            />
+            <Route path="*" element={<Navigate to="/permissions" replace />} />
+          </Route>
+        )}
+      </Routes>
+    </BrowserRouter>
   );
 }
 

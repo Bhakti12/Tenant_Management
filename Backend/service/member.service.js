@@ -206,11 +206,15 @@ export async function addOrganizationMember(organizationId, { name, email, passw
   }
 }
 
-export async function changeMemberRole(organizationId, memberId, { role }) {
+export async function changeMemberRole(organizationId, actorUserId, memberId, { role }) {
   try {
     const membership = await findMembershipByIdInOrg(memberId, organizationId);
     if (!membership || membership.status !== 'active') {
       throw new AppError('Member not found in organization', 404, 'MEMBER_NOT_FOUND');
+    }
+
+    if (membership.userId._id.toString() === actorUserId.toString()) {
+      throw new AppError('You cannot change your own role', 403, 'CANNOT_MODIFY_SELF');
     }
 
     const targetRole = await findRoleByName(role);
@@ -273,7 +277,7 @@ export async function changeMemberRole(organizationId, memberId, { role }) {
 
 export async function updateMemberPermissions(
   organizationId,
-  _actorUserId,
+  actorUserId,
   memberId,
   { permissions }
 ) {
@@ -281,6 +285,10 @@ export async function updateMemberPermissions(
     const membership = await findMembershipByIdInOrg(memberId, organizationId);
     if (!membership || membership.status !== 'active') {
       throw new AppError('Member not found in organization', 404, 'MEMBER_NOT_FOUND');
+    }
+
+    if (membership.userId._id.toString() === actorUserId.toString()) {
+      throw new AppError('You cannot change your own permissions', 403, 'CANNOT_MODIFY_SELF');
     }
 
     const uniqueRequested = Array.from(new Set(permissions));

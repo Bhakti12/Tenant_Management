@@ -45,9 +45,19 @@ Tenant_Management/
 └── Frontend/
     ├── public/
     ├── src/
+    │   ├── api/
+    │   │   └── client.js           # Backend API client
     │   ├── assets/
     │   ├── components/
+    │   │   ├── AppLayout.jsx       # Sidebar navigation & layout
     │   │   └── AuthForm.jsx        # Sign up and log in form
+    │   ├── constants/
+    │   │   └── permissions.js      # Role & permission labels
+    │   ├── pages/
+    │   │   ├── CreateMemberPage.jsx
+    │   │   ├── EditMemberPermissionsPage.jsx
+    │   │   ├── MembersListPage.jsx
+    │   │   └── MyPermissionsPage.jsx
     │   ├── App.jsx
     │   ├── index.css               # Tailwind CSS entry
     │   └── main.jsx

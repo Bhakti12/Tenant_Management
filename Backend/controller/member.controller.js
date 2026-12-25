@@ -40,6 +40,7 @@ export async function changeMemberRoleController(req, res, next) {
   try {
     const { member, audit } = await changeMemberRole(
       req.auth.organization._id,
+      req.auth.user._id,
       req.params.memberId,
       req.body
     );

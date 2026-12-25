@@ -1,19 +1,5 @@
 import { useState } from 'react';
-
-const STORAGE_KEY = 'tm_users';
-
-function getStoredUsers() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveStoredUsers(users) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(users));
-}
+import { authApi, setStoredToken } from '../api/client';
 
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -21,11 +7,13 @@ function isValidEmail(email) {
 
 export default function AuthForm({ onAuthSuccess }) {
   const [mode, setMode] = useState('login');
+  const [organizationName, setOrganizationName] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
 
@@ -43,8 +31,12 @@ export default function AuthForm({ onAuthSuccess }) {
     const nextErrors = {};
     const trimmedEmail = email.trim().toLowerCase();
 
+    if (isSignup && !organizationName.trim()) {
+      nextErrors.organizationName = 'Organization name is required.';
+    }
+
     if (isSignup && !name.trim()) {
-      nextErrors.name = 'Name is required.';
+      nextErrors.name = 'Full name is required.';
     }
 
     if (!trimmedEmail) {
@@ -71,7 +63,7 @@ export default function AuthForm({ onAuthSuccess }) {
     return Object.keys(nextErrors).length === 0;
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setFormError('');
 
@@ -79,37 +71,33 @@ export default function AuthForm({ onAuthSuccess }) {
       return;
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const users = getStoredUsers();
+    setSubmitting(true);
+    try {
+      const normalizedEmail = email.trim().toLowerCase();
 
-    if (isSignup) {
-      const exists = users.some((user) => user.email === normalizedEmail);
-      if (exists) {
-        setFormError('An account with this email already exists.');
+      if (isSignup) {
+        const session = await authApi.signup({
+          organizationName: organizationName.trim(),
+          name: name.trim(),
+          email: normalizedEmail,
+          password,
+        });
+        setStoredToken(session.token);
+        onAuthSuccess(session);
         return;
       }
 
-      const newUser = {
-        name: name.trim(),
+      const session = await authApi.login({
         email: normalizedEmail,
         password,
-      };
-
-      saveStoredUsers([...users, newUser]);
-      onAuthSuccess({ name: newUser.name, email: newUser.email }, 'signup');
-      return;
+      });
+      setStoredToken(session.token);
+      onAuthSuccess(session);
+    } catch (error) {
+      setFormError(error.message || 'Authentication failed.');
+    } finally {
+      setSubmitting(false);
     }
-
-    const matchedUser = users.find(
-      (user) => user.email === normalizedEmail && user.password === password
-    );
-
-    if (!matchedUser) {
-      setFormError('Invalid email or password.');
-      return;
-    }
-
-    onAuthSuccess({ name: matchedUser.name, email: matchedUser.email }, 'login');
   }
 
   return (
@@ -119,12 +107,12 @@ export default function AuthForm({ onAuthSuccess }) {
           Tenant Management
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">
-          {isSignup ? 'Create your account' : 'Welcome back'}
+          {isSignup ? 'Create organization & admin' : 'Welcome back'}
         </h1>
         <p className="mt-1 text-sm text-orange-200/70">
           {isSignup
-            ? 'Sign up to access your support workspace.'
-            : 'Log in with your email and password.'}
+            ? 'Signing up creates a new organization with you as Admin.'
+            : 'Log in with your organization account credentials.'}
         </p>
       </div>
 
@@ -171,6 +159,31 @@ export default function AuthForm({ onAuthSuccess }) {
       )}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {isSignup && (
+          <div>
+            <label
+              htmlFor="auth-org-name"
+              className="block text-sm font-medium text-orange-200 mb-1"
+            >
+              Organization Name
+            </label>
+            <input
+              id="auth-org-name"
+              name="organizationName"
+              type="text"
+              value={organizationName}
+              onChange={(e) => setOrganizationName(e.target.value)}
+              placeholder="Acme Support"
+              className="w-full rounded-lg bg-black/70 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 border border-orange-500/30 focus:border-orange-400 focus:outline-none"
+            />
+            {errors.organizationName && (
+              <p className="mt-1 text-xs font-medium text-red-400">
+                {errors.organizationName}
+              </p>
+            )}
+          </div>
+        )}
+
         {isSignup && (
           <div>
             <label
@@ -282,9 +295,14 @@ export default function AuthForm({ onAuthSuccess }) {
 
         <button
           type="submit"
-          className="mt-2 w-full rounded-lg bg-orange-600/80 hover:bg-orange-500/90 py-2.5 text-sm font-semibold text-white border border-orange-400/40 active:scale-[0.99] transition cursor-pointer"
+          disabled={submitting}
+          className="mt-2 w-full rounded-lg bg-orange-600/80 hover:bg-orange-500/90 disabled:opacity-50 py-2.5 text-sm font-semibold text-white border border-orange-400/40 active:scale-[0.99] transition cursor-pointer"
         >
-          {isSignup ? 'Create Account' : 'Log In'}
+          {submitting
+            ? 'Please wait...'
+            : isSignup
+              ? 'Create Organization & Sign Up'
+              : 'Log In'}
         </button>
       </form>
 
