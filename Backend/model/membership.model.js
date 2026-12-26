@@ -30,6 +30,10 @@ const membershipSchema = new mongoose.Schema({
     type: Date,
     default: null,
   },
+  sessionVersion: {
+    type: Number,
+    default: 1,
+  },
 });
 
 membershipSchema.index({ organizationId: 1, userId: 1 }, { unique: true });

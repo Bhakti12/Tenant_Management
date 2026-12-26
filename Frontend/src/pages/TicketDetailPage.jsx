@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ticketApi } from '../api/client';
 import {
   ALLOWED_STATUS_TRANSITIONS,
@@ -8,10 +8,19 @@ import {
   STATUS_LABELS,
   TICKET_PRIORITY_OPTIONS,
 } from '../constants/tickets';
+import { useOrganizationAssignees } from '../hooks/useOrganizationAssignees';
 import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
+import { useTimedMessage } from '../hooks/useTimedMessage';
+
+function appendUniqueComment(prev, comment) {
+  if (!comment) return prev;
+  return prev.some((item) => item.id === comment.id) ? prev : [...prev, comment];
+}
 
 export default function TicketDetailPage({ session }) {
   const { ticketId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
   const { user, role, permissions } = session;
 
   const canViewComments = permissions.includes('comment:view');
@@ -23,7 +32,7 @@ export default function TicketDetailPage({ session }) {
 
   const [ticket, setTicket] = useState(null);
   const [comments, setComments] = useState([]);
-  const [assignees, setAssignees] = useState([]);
+  const assignees = useOrganizationAssignees(canUpdate);
 
   const [status, setStatus] = useState('open');
   const [priority, setPriority] = useState('medium');
@@ -33,7 +42,7 @@ export default function TicketDetailPage({ session }) {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [postingComment, setPostingComment] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, showFeedback] = useTimedMessage(location.state?.feedback || '');
   const [errorMsg, setErrorMsg] = useState('');
 
   const { connected } = useRealtimeEvents({
@@ -48,29 +57,22 @@ export default function TicketDetailPage({ session }) {
     },
     onCommentCreated: (payload) => {
       if (payload?.ticketId !== ticketId || !payload?.comment) return;
-      setComments((prev) =>
-        prev.some((item) => item.id === payload.comment.id)
-          ? prev
-          : [...prev, payload.comment]
-      );
+      setComments((prev) => appendUniqueComment(prev, payload.comment));
     },
   });
 
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([
-      ticketApi.getById(ticketId),
-      canUpdate ? ticketApi.assignees().catch(() => ({ assignees: [] })) : Promise.resolve({ assignees: [] }),
-    ])
-      .then(([detail, assigneeData]) => {
+    ticketApi
+      .getById(ticketId)
+      .then((detail) => {
         if (cancelled) return;
         setTicket(detail.ticket);
         setComments(detail.comments || []);
         setStatus(detail.ticket.status);
         setPriority(detail.ticket.priority);
         setAssigneeId(detail.ticket.assignee?.id || '');
-        setAssignees(assigneeData.assignees || []);
         setErrorMsg('');
       })
       .catch((error) => {
@@ -87,7 +89,7 @@ export default function TicketDetailPage({ session }) {
     return () => {
       cancelled = true;
     };
-  }, [ticketId, canUpdate]);
+  }, [ticketId]);
 
   const isClosed = ticket?.status === 'closed';
   const isAssignedToOther =
@@ -105,7 +107,7 @@ export default function TicketDetailPage({ session }) {
     if (!ticket || updateDisabled) return;
 
     setUpdating(true);
-    setFeedback('');
+    showFeedback('');
     setErrorMsg('');
 
     try {
@@ -114,12 +116,10 @@ export default function TicketDetailPage({ session }) {
       if (canUpdatePriority) payload.priority = priority;
       if (canUpdateAssignee) payload.assigneeId = assigneeId || null;
 
-      const updated = await ticketApi.update(ticket.id, payload);
-      setTicket(updated);
-      setStatus(updated.status);
-      setPriority(updated.priority);
-      setAssigneeId(updated.assignee?.id || '');
-      setFeedback('Ticket updated successfully.');
+      await ticketApi.update(ticket.id, payload);
+      navigate('/tickets', {
+        state: { feedback: 'Ticket updated successfully.' },
+      });
     } catch (error) {
       setErrorMsg(error.message || 'Could not update ticket.');
     } finally {
@@ -131,7 +131,7 @@ export default function TicketDetailPage({ session }) {
     e.preventDefault();
     if (!ticket || !canComment) return;
 
-    setFeedback('');
+    showFeedback('');
     setErrorMsg('');
 
     if (!commentMessage.trim()) {
@@ -142,9 +142,9 @@ export default function TicketDetailPage({ session }) {
     setPostingComment(true);
     try {
       const created = await ticketApi.addComment(ticket.id, commentMessage.trim());
-      setComments((prev) => [...prev, created]);
+      setComments((prev) => appendUniqueComment(prev, created));
       setCommentMessage('');
-      setFeedback('Comment added.');
+      showFeedback('Comment added.');
     } catch (error) {
       setErrorMsg(error.message || 'Could not add comment.');
     } finally {

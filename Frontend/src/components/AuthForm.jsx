@@ -5,7 +5,7 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-export default function AuthForm({ onAuthSuccess }) {
+export default function AuthForm({ onAuthSuccess, notice = '' }) {
   const [mode, setMode] = useState('login');
   const [organizationName, setOrganizationName] = useState('');
   const [name, setName] = useState('');
@@ -148,6 +148,15 @@ export default function AuthForm({ onAuthSuccess }) {
           Sign Up
         </button>
       </div>
+
+      {notice && !formError && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg bg-orange-500/20 px-4 py-3 text-sm font-medium text-orange-200 border border-orange-400/50"
+        >
+          {notice}
+        </div>
+      )}
 
       {formError && (
         <div

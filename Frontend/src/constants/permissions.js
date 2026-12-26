@@ -42,3 +42,9 @@ export const PERMISSION_LABELS = [
 ];
 
 export const ROLE_OPTIONS = ['admin', 'agent', 'viewer'];
+
+export const ALLOWED_ROLE_CHANGES = {
+  admin: ['admin', 'agent', 'viewer'],
+  agent: ['agent', 'viewer'],
+  viewer: ['viewer'],
+};

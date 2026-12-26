@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { JWT_EXPIRES_IN, JWT_SECRET } from '../config/env_config.js';
+import { JWT_EXPIRES_IN, JWT_SECRET, SLA_TIME_LIMIT_MINUTES } from '../config/env_config.js';
 import { AppError } from '../config/error_handler.js';
 import { ROLES } from '../config/rbac_config.js';
 import {
@@ -115,6 +115,9 @@ export async function signup({ organizationName, name, email, password }) {
     const organization = await createOrganization({
       name: organizationName.trim(),
       slug,
+      settings: {
+        slaTimeLimitMinutes: SLA_TIME_LIMIT_MINUTES,
+      },
     });
 
     const membership = await createMembership({
@@ -138,6 +141,7 @@ export async function signup({ organizationName, name, email, password }) {
       userId: user._id.toString(),
       organizationId: organization._id.toString(),
       membershipId: membership._id.toString(),
+      sessionVersion: membership.sessionVersion ?? 1,
     });
 
     return formatAuthSession({
@@ -194,6 +198,7 @@ export async function login({ email, password, organizationId }) {
       userId: user._id.toString(),
       organizationId: organization._id.toString(),
       membershipId: selectedMembership._id.toString(),
+      sessionVersion: selectedMembership.sessionVersion ?? 1,
     });
 
     return formatAuthSession({

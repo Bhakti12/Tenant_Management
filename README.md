@@ -4,8 +4,8 @@ Multi-tenant Support Ticket Management application built with Node.js, Express, 
 
 ## Tech Stack
 
-- **Backend:** Node.js (ESM), Express 5, Mongoose 9, dotenv
-- **Frontend:** React 19, Vite, Tailwind CSS v4, oxlint
+- **Backend:** Node.js (ESM), Express 5, Mongoose 9, dotenv, JWT, bcryptjs, Server-Sent Events (SSE)
+- **Frontend:** React 19, Vite, Tailwind CSS v4, React Router, oxlint
 - **Database:** MongoDB
 
 ## Folder Structure
@@ -17,11 +17,13 @@ Tenant_Management/
 ├── Backend/
 │   ├── config/
 │   │   ├── db_connection.js        # MongoDB connection via Mongoose
-│   │   ├── env_config.js           # Loads .env and exports PORT & MONGO_URI
+│   │   ├── env_config.js           # Loads .env and exports configuration
 │   │   ├── error_handler.js        # AppError, sendError, and Express errorHandler
-│   │   └── response_handler.js     # Standardized sendResponse helper
+│   │   ├── rbac_config.js          # Roles and permissions configuration
+│   │   ├── response_handler.js     # Standardized sendResponse helper
+│   │   └── ticket_config.js        # Ticket statuses, priorities, and transitions
 │   ├── controller/                 # Route controllers
-│   ├── middleware/                 # Express middleware
+│   ├── middleware/                 # Auth, permission, and audit log middleware
 │   ├── model/
 │   │   ├── audit_log.model.js
 │   │   ├── background_job.model.js
@@ -36,12 +38,13 @@ Tenant_Management/
 │   │   └── user.model.js
 │   ├── repository/                 # Data access layer
 │   ├── route/                      # API route definitions
-│   ├── service/                    # Business logic layer
+│   ├── service/                    # Business logic, SSE, and SLA background worker
 │   ├── validation/                 # Request validation schemas
-│   ├── .env                        # Local environment variables (gitignored)
+│   ├── .env.example                # Example environment variables template
 │   ├── .gitignore
-│   ├── index.js                    # Express app entry point
-│   └── package.json
+│   ├── index.js                    # Express app entry point & SLA worker startup
+│   ├── package.json
+│   └── seed.js                     # Demo seed script (2 organizations, 6 users, tickets)
 └── Frontend/
     ├── public/
     ├── src/
@@ -49,15 +52,24 @@ Tenant_Management/
     │   │   └── client.js           # Backend API client
     │   ├── assets/
     │   ├── components/
-    │   │   ├── AppLayout.jsx       # Sidebar navigation & layout
+    │   │   ├── AppLayout.jsx       # Sidebar navigation & live SLA alert banner
     │   │   └── AuthForm.jsx        # Sign up and log in form
     │   ├── constants/
-    │   │   └── permissions.js      # Role & permission labels
+    │   │   ├── permissions.js      # Role & permission labels
+    │   │   └── tickets.js          # Ticket statuses, priorities, transitions
+    │   ├── hooks/
+    │   │   ├── useOrganizationAssignees.js # Live assignee list subscription
+    │   │   ├── useRealtimeEvents.js        # Organization-scoped SSE subscription
+    │   │   └── useTimedMessage.js          # Auto-dismiss 5s notification hook
     │   ├── pages/
     │   │   ├── CreateMemberPage.jsx
+    │   │   ├── CreateTicketPage.jsx
     │   │   ├── EditMemberPermissionsPage.jsx
     │   │   ├── MembersListPage.jsx
-    │   │   └── MyPermissionsPage.jsx
+    │   │   ├── MyPermissionsPage.jsx
+    │   │   ├── SlaSettingsPage.jsx
+    │   │   ├── TicketDetailPage.jsx
+    │   │   └── TicketsListPage.jsx
     │   ├── App.jsx
     │   ├── index.css               # Tailwind CSS entry
     │   └── main.jsx
@@ -82,11 +94,16 @@ cd Backend
 npm install
 ```
 
-Create a `Backend/.env` file:
+Copy `Backend/.env.example` to `Backend/.env` and update values for your environment:
 
-```env
-PORT=
-MONGO_URI=
+```bash
+cp .env.example .env
+```
+
+Seed the database with two sample organizations, one user per role (`admin`, `agent`, `viewer`), and sample tickets:
+
+```bash
+npm run seed
 ```
 
 Start the backend server (uses `nodemon index.js` from `Backend/package.json`):
@@ -121,6 +138,32 @@ npm run lint     # Run oxlint
 npm run build    # Build production bundle into dist/
 npm run preview  # Preview production build
 ```
+
+## Seeded Demo Logins
+
+Run `npm run seed` inside `Backend/` to create the following accounts (all share password `Password123!`):
+
+| Organization | Role | Name | Email | Password |
+|---|---|---|---|---|
+| **Acme Support** | Admin | Acme Admin | `admin@acme.com` | `Password123!` |
+| **Acme Support** | Agent | Acme Agent | `agent@acme.com` | `Password123!` |
+| **Acme Support** | Viewer | Acme Viewer | `viewer@acme.com` | `Password123!` |
+| **Beta Cloud** | Admin | Beta Admin | `admin@betacloud.com` | `Password123!` |
+| **Beta Cloud** | Agent | Beta Agent | `agent@betacloud.com` | `Password123!` |
+| **Beta Cloud** | Viewer | Beta Viewer | `viewer@betacloud.com` | `Password123!` |
+
+## Roles & Granular Permissions
+
+Permissions are enforced on the server per organization and customizable per user by an Admin:
+
+- `ticket:view` — View tickets (Admin, Agent, Viewer)
+- `comment:view` — View comments (Admin, Agent, Viewer)
+- `ticket:create` — Create tickets (Admin, Agent)
+- `comment:create` — Add comments (Admin, Agent)
+- `ticket:update_status` — Update ticket status (Admin: any ticket; Agent: assigned to them or unassigned)
+- `ticket:update_priority` — Update ticket priority (Admin: any ticket; Agent: assigned to them or unassigned)
+- `ticket:update_assignee` — Update ticket assignee (Admin: any ticket; Agent: assigned to them or unassigned)
+- `member:manage` — Manage members, permissions, and SLA settings (Admin)
 
 ## Standard API Response Format
 

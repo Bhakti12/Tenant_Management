@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ticketApi } from '../api/client';
 import { TICKET_PRIORITY_OPTIONS } from '../constants/tickets';
+import { useOrganizationAssignees } from '../hooks/useOrganizationAssignees';
 
 export default function CreateTicketPage() {
   const navigate = useNavigate();
@@ -10,26 +11,9 @@ export default function CreateTicketPage() {
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('medium');
   const [assigneeId, setAssigneeId] = useState('');
-  const [assignees, setAssignees] = useState([]);
+  const assignees = useOrganizationAssignees(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-
-    ticketApi
-      .assignees()
-      .then((data) => {
-        if (!cancelled) {
-          setAssignees(data.assignees || []);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -48,7 +32,9 @@ export default function CreateTicketPage() {
         priority,
         assigneeId: assigneeId || null,
       });
-      navigate(`/tickets/${created.id}`);
+      navigate(`/tickets/${created.id}`, {
+        state: { feedback: 'Ticket created successfully.' },
+      });
     } catch (error) {
       setErrorMsg(error.message || 'Could not create ticket.');
     } finally {

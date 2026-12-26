@@ -25,10 +25,7 @@ export default function MyPermissionsPage({ session }) {
               key={item.key}
               className="rounded-2xl p-5 border bg-orange-500/10 border-orange-500/40 text-orange-50 transition"
             >
-              <span className="text-sm font-mono font-bold text-orange-300">
-                {item.key}
-              </span>
-              <h2 className="mt-3 text-sm font-semibold text-white">{item.label}</h2>
+              <h2 className="text-sm font-semibold text-white">{item.label}</h2>
               <p className="mt-1 text-xs opacity-80">{item.description}</p>
             </div>
           ))}

@@ -28,13 +28,15 @@ export default function CreateMemberPage() {
 
     setSubmitting(true);
     try {
-      await memberApi.add({
+      const added = await memberApi.add({
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password,
         role,
       });
-      navigate('/members');
+      navigate('/members', {
+        state: { feedback: `Added ${added.email} as ${added.role.name}.` },
+      });
     } catch (error) {
       setErrorMsg(error.message || 'Could not create member.');
     } finally {

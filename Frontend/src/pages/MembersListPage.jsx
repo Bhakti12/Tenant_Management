@@ -1,15 +1,38 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { memberApi } from '../api/client';
-import { PERMISSION_LABELS, ROLE_OPTIONS } from '../constants/permissions';
+import { ALLOWED_ROLE_CHANGES, PERMISSION_LABELS } from '../constants/permissions';
+import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
+import { useTimedMessage } from '../hooks/useTimedMessage';
 
 export default function MembersListPage({ session, onRefreshSession }) {
+  const location = useLocation();
   const { user } = session;
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyMemberId, setBusyMemberId] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, showFeedback] = useTimedMessage(location.state?.feedback || '');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const { connected } = useRealtimeEvents({
+    enabled: true,
+    onMemberAdded: (payload) => {
+      const added = payload?.member;
+      if (!added) return;
+      setMembers((prev) =>
+        prev.some((m) => m.id === added.id) ? prev : [...prev, added]
+      );
+    },
+    onMemberUpdated: (payload) => {
+      const updated = payload?.member;
+      if (!updated) return;
+      setMembers((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+    },
+    onMemberRemoved: (payload) => {
+      if (!payload?.memberId) return;
+      setMembers((prev) => prev.filter((m) => m.id !== payload.memberId));
+    },
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -39,14 +62,14 @@ export default function MembersListPage({ session, onRefreshSession }) {
   }, []);
 
   async function handleRoleChange(memberId, targetRole) {
-    setFeedback('');
+    showFeedback('');
     setErrorMsg('');
     setBusyMemberId(memberId);
 
     try {
       const updated = await memberApi.updateRole(memberId, targetRole);
       setMembers((prev) => prev.map((m) => (m.id === memberId ? updated : m)));
-      setFeedback(`Updated ${updated.email}'s role to ${updated.role.name}.`);
+      showFeedback(`Updated ${updated.email}'s role to ${updated.role.name}.`);
       if (updated.userId === user.id) {
         await onRefreshSession();
       }
@@ -58,14 +81,14 @@ export default function MembersListPage({ session, onRefreshSession }) {
   }
 
   async function handleRemoveMember(member) {
-    setFeedback('');
+    showFeedback('');
     setErrorMsg('');
     setBusyMemberId(member.id);
 
     try {
       await memberApi.remove(member.id);
       setMembers((prev) => prev.filter((m) => m.id !== member.id));
-      setFeedback(`Removed ${member.email} from the organization.`);
+      showFeedback(`Removed ${member.email} from the organization.`);
     } catch (error) {
       setErrorMsg(error.message || 'Could not remove member.');
     } finally {
@@ -77,9 +100,17 @@ export default function MembersListPage({ session, onRefreshSession }) {
     <div className="space-y-6">
       <div className="rounded-2xl bg-orange-500/10 p-6 border border-orange-500/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-orange-400">
-            Team Directory
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-widest text-orange-400">
+              Team Directory
+            </p>
+            {connected && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/20 border border-orange-500/40 px-2 py-0.5 text-[10px] font-bold uppercase text-orange-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-orange-400 animate-pulse" />
+                Live
+              </span>
+            )}
+          </div>
           <h1 className="mt-1 text-2xl font-bold text-white">Organization Members</h1>
           <p className="mt-1 text-sm text-orange-200/75">
             Change roles, remove members, or open a member&apos;s permission editor page.
@@ -119,6 +150,7 @@ export default function MembersListPage({ session, onRefreshSession }) {
             {members.map((member) => {
               const isSelf = member.userId === user.id;
               const isBusy = busyMemberId === member.id;
+              const roleOptions = ALLOWED_ROLE_CHANGES[member.role.name] || [member.role.name];
 
               return (
                 <div
@@ -149,12 +181,12 @@ export default function MembersListPage({ session, onRefreshSession }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <select
                       value={member.role.name}
-                      disabled={isBusy || isSelf}
+                      disabled={isBusy || isSelf || roleOptions.length <= 1}
                       onChange={(e) => handleRoleChange(member.id, e.target.value)}
                       aria-label={`Role for ${member.email}`}
                       className="rounded-lg bg-neutral-900 px-3 py-2 text-xs font-semibold text-orange-200 border border-orange-500/30 focus:border-orange-400 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      {ROLE_OPTIONS.map((opt) => (
+                      {roleOptions.map((opt) => (
                         <option key={opt} value={opt} className="bg-neutral-900">
                           {opt}
                         </option>

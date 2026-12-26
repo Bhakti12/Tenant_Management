@@ -13,7 +13,7 @@ export function setStoredToken(token) {
   }
 }
 
-async function apiRequest(path, { method = 'GET', body } = {}) {
+async function apiRequest(path, { method = 'GET', body, includeMeta = false } = {}) {
   const token = getStoredToken();
   const headers = {
     'Content-Type': 'application/json',
@@ -34,11 +34,33 @@ async function apiRequest(path, { method = 'GET', body } = {}) {
 
   if (!response.ok || !payload?.success) {
     const message = payload?.message || 'Request failed';
+    const code = payload?.error?.code || 'REQUEST_FAILED';
+
+    if (
+      response.status === 401 &&
+      !path.startsWith('/auth/login') &&
+      !path.startsWith('/auth/signup') &&
+      !path.startsWith('/auth/me')
+    ) {
+      window.dispatchEvent(
+        new CustomEvent('tm:session-revoked', {
+          detail: { message },
+        })
+      );
+    }
+
     const error = new Error(message);
-    error.code = payload?.error?.code || 'REQUEST_FAILED';
+    error.code = code;
     error.details = payload?.error?.details || null;
     error.statusCode = response.status;
     throw error;
+  }
+
+  if (includeMeta) {
+    return {
+      ...payload.data,
+      meta: payload.meta,
+    };
   }
 
   return payload.data;
@@ -63,3 +85,41 @@ export const memberApi = {
     }),
   remove: (memberId) => apiRequest(`/members/${memberId}`, { method: 'DELETE' }),
 };
+
+export const organizationApi = {
+  getSettings: () => apiRequest('/organization/settings'),
+  updateSettings: (slaTimeLimitMinutes) =>
+    apiRequest('/organization/settings', {
+      method: 'PATCH',
+      body: { slaTimeLimitMinutes },
+    }),
+};
+
+export const ticketApi = {
+  assignees: () => apiRequest('/tickets/assignees'),
+  list: (params = {}) => {
+    const search = new URLSearchParams();
+    if (params.status) search.set('status', params.status);
+    if (params.priority) search.set('priority', params.priority);
+    if (params.assigneeId) search.set('assigneeId', params.assigneeId);
+    if (params.page) search.set('page', String(params.page));
+    if (params.limit) search.set('limit', String(params.limit));
+    const qs = search.toString();
+    return apiRequest(`/tickets${qs ? `?${qs}` : ''}`, { includeMeta: true });
+  },
+  getById: (ticketId) => apiRequest(`/tickets/${ticketId}`),
+  create: (data) => apiRequest('/tickets', { method: 'POST', body: data }),
+  update: (ticketId, data) =>
+    apiRequest(`/tickets/${ticketId}`, { method: 'PATCH', body: data }),
+  addComment: (ticketId, message) =>
+    apiRequest(`/tickets/${ticketId}/comments`, {
+      method: 'POST',
+      body: { message },
+    }),
+};
+
+export function createOrganizationEventSource() {
+  const token = getStoredToken();
+  const query = token ? `?token=${encodeURIComponent(token)}` : '';
+  return new EventSource(`${API_BASE}/events${query}`, { withCredentials: true });
+}

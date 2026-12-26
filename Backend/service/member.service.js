@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { AppError } from '../config/error_handler.js';
-import { PERMISSIONS, ROLES } from '../config/rbac_config.js';
+import { ALLOWED_ROLE_CHANGES, PERMISSIONS, ROLES } from '../config/rbac_config.js';
 import {
   findAllGroupPermissions,
   findGroupPermissionByRole,
@@ -27,6 +27,7 @@ import {
   getEffectivePermissionsForUser,
   seedUserRolePermissionsFromGroup,
 } from './permission.service.js';
+import { disconnectUserFromOrganization, emitToOrganization } from './realtime.service.js';
 
 function formatMemberRecord(membership, groupPermissionDoc, userRolePermissionDocs) {
   try {
@@ -185,6 +186,7 @@ export async function addOrganizationMember(organizationId, { name, email, passw
     const userRolePermissions = await findUserRolePermissions(organizationId, user._id);
 
     const member = formatMemberRecord(membership, groupPermission, userRolePermissions);
+    emitToOrganization(organizationId, 'member:added', { member });
 
     return {
       member,
@@ -223,6 +225,15 @@ export async function changeMemberRole(organizationId, actorUserId, memberId, { 
     }
 
     const previousRoleName = membership.roleId?.name;
+    const allowedTargets = ALLOWED_ROLE_CHANGES[previousRoleName] || [];
+    if (!allowedTargets.includes(targetRole.name)) {
+      throw new AppError(
+        `Cannot change role from ${previousRoleName} to ${targetRole.name}`,
+        403,
+        'ROLE_CHANGE_NOT_ALLOWED'
+      );
+    }
+
     if (previousRoleName === ROLES.ADMIN && targetRole.name !== ROLES.ADMIN) {
       const adminCount = await countActiveMembersByRole(organizationId, membership.roleId._id);
       if (adminCount <= 1) {
@@ -238,8 +249,13 @@ export async function changeMemberRole(organizationId, actorUserId, memberId, { 
 
     const [updatedMembership] = await Promise.all([
       updateMembershipByIdInOrg(membership._id, organizationId, {
-        roleId: targetRole._id,
-        groupPermissionId: groupPermission?._id || null,
+        $set: {
+          roleId: targetRole._id,
+          groupPermissionId: groupPermission?._id || null,
+        },
+        $inc: {
+          sessionVersion: 1,
+        },
       }),
       updateUserById(membership.userId._id, {
         roleId: targetRole._id,
@@ -258,6 +274,12 @@ export async function changeMemberRole(organizationId, actorUserId, memberId, { 
     );
 
     const member = formatMemberRecord(updatedMembership, groupPermission, userRolePermissions);
+    emitToOrganization(organizationId, 'member:updated', { member });
+    disconnectUserFromOrganization(
+      organizationId,
+      membership.userId._id,
+      'Your role was updated by an Admin. Please log in again.'
+    );
 
     return {
       member,
@@ -324,11 +346,24 @@ export async function updateMemberPermissions(
 
     await replaceUserRolePermissions(organizationId, membership.userId._id, items);
 
-    const updatedRolePermissions = await findUserRolePermissions(
-      organizationId,
-      membership.userId._id
+    const [updatedMembership, updatedRolePermissions] = await Promise.all([
+      updateMembershipByIdInOrg(membership._id, organizationId, {
+        $inc: { sessionVersion: 1 },
+      }),
+      findUserRolePermissions(organizationId, membership.userId._id),
+    ]);
+
+    const member = formatMemberRecord(
+      updatedMembership || membership,
+      groupPermission,
+      updatedRolePermissions
     );
-    const member = formatMemberRecord(membership, groupPermission, updatedRolePermissions);
+    emitToOrganization(organizationId, 'member:updated', { member });
+    disconnectUserFromOrganization(
+      organizationId,
+      membership.userId._id,
+      'Your permissions were updated by an Admin. Please log in again.'
+    );
 
     return {
       member,
@@ -373,9 +408,21 @@ export async function removeMember(organizationId, actorUserId, memberId) {
     }
 
     await Promise.all([
-      updateMembershipByIdInOrg(membership._id, organizationId, { status: 'removed' }),
+      updateMembershipByIdInOrg(membership._id, organizationId, {
+        $set: { status: 'removed' },
+        $inc: { sessionVersion: 1 },
+      }),
       deleteUserRolePermissions(organizationId, membership.userId._id),
     ]);
+    emitToOrganization(organizationId, 'member:removed', {
+      memberId: membership._id.toString(),
+      userId: membership.userId._id.toString(),
+    });
+    disconnectUserFromOrganization(
+      organizationId,
+      membership.userId._id,
+      'Your organization access was removed. Please contact an Admin.'
+    );
 
     return {
       result: {

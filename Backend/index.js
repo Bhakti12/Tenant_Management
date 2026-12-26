@@ -6,8 +6,12 @@ import { CLIENT_URL, PORT } from './config/env_config.js';
 import errorHandler, { AppError } from './config/error_handler.js';
 import sendResponse from './config/response_handler.js';
 import authRoutes from './route/auth.route.js';
+import eventRoutes from './route/event.route.js';
 import memberRoutes from './route/member.route.js';
+import organizationRoutes from './route/organization.route.js';
+import ticketRoutes from './route/ticket.route.js';
 import { ensureRbacSeeded } from './service/permission.service.js';
+import { startSlaWorker } from './service/sla_worker.service.js';
 
 const app = express();
 
@@ -33,7 +37,10 @@ app.get('/', (_req, res, next) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/events', eventRoutes);
 app.use('/api/members', memberRoutes);
+app.use('/api/organization', organizationRoutes);
+app.use('/api/tickets', ticketRoutes);
 
 app.use((_req, _res, next) => {
   try {
@@ -49,6 +56,7 @@ async function startServer() {
   try {
     await connectDB();
     await ensureRbacSeeded();
+    await startSlaWorker();
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
     });

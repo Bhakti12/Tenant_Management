@@ -43,6 +43,12 @@ export async function authenticate(req, _res, next) {
       return next(new AppError('Active organization membership not found', 401, 'UNAUTHORIZED'));
     }
 
+    if ((decoded.sessionVersion ?? 1) !== (membership.sessionVersion ?? 1)) {
+      return next(
+        new AppError('Your session has expired. Please log in again.', 401, 'SESSION_EXPIRED')
+      );
+    }
+
     const { effectivePermissions } = await getEffectivePermissionsForUser(
       membership.organizationId._id,
       membership.userId._id,
@@ -77,7 +83,13 @@ export async function optionalAuthenticate(req, _res, next) {
       decoded.userId
     );
 
-    if (membership && membership.userId && membership.organizationId && membership.roleId) {
+    if (
+      membership &&
+      membership.userId &&
+      membership.organizationId &&
+      membership.roleId &&
+      (decoded.sessionVersion ?? 1) === (membership.sessionVersion ?? 1)
+    ) {
       req.auth = {
         user: membership.userId,
         organization: membership.organizationId,

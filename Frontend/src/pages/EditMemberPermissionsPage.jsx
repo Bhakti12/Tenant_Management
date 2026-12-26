@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { memberApi } from '../api/client';
 import { PERMISSION_LABELS } from '../constants/permissions';
+import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
+import { useTimedMessage } from '../hooks/useTimedMessage';
 
 export default function EditMemberPermissionsPage({ session, onRefreshSession }) {
   const { memberId } = useParams();
@@ -11,9 +13,24 @@ export default function EditMemberPermissionsPage({ session, onRefreshSession })
   const [selectedPermissions, setSelectedPermissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, showFeedback] = useTimedMessage('');
   const [errorMsg, setErrorMsg] = useState('');
   const isSelf = member?.userId === user.id;
+
+  useRealtimeEvents({
+    enabled: true,
+    onMemberUpdated: (payload) => {
+      const updated = payload?.member;
+      if (!updated || updated.id !== memberId || saving) return;
+      setMember(updated);
+      setSelectedPermissions(updated.effectivePermissions || []);
+    },
+    onMemberRemoved: (payload) => {
+      if (payload?.memberId !== memberId) return;
+      setMember(null);
+      setErrorMsg('This member was removed from the organization.');
+    },
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -47,7 +64,7 @@ export default function EditMemberPermissionsPage({ session, onRefreshSession })
   }, [memberId]);
 
   function togglePermission(key) {
-    setFeedback('');
+    showFeedback('');
     setSelectedPermissions((prev) =>
       prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
     );
@@ -55,7 +72,7 @@ export default function EditMemberPermissionsPage({ session, onRefreshSession })
 
   function resetToRoleDefaults() {
     if (!member) return;
-    setFeedback('');
+    showFeedback('');
     setSelectedPermissions(member.rolePermissions || []);
   }
 
@@ -64,14 +81,14 @@ export default function EditMemberPermissionsPage({ session, onRefreshSession })
     if (!member) return;
 
     setSaving(true);
-    setFeedback('');
+    showFeedback('');
     setErrorMsg('');
 
     try {
       const updated = await memberApi.updatePermissions(member.id, selectedPermissions);
       setMember(updated);
       setSelectedPermissions(updated.effectivePermissions || []);
-      setFeedback(`Saved permissions for ${updated.email}.`);
+      showFeedback(`Saved permissions for ${updated.email}.`);
       if (updated.userId === user.id) {
         await onRefreshSession();
       }
@@ -178,12 +195,12 @@ export default function EditMemberPermissionsPage({ session, onRefreshSession })
                     />
                     <div className="flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-mono font-bold text-white">{perm.key}</span>
+                        <span className="text-sm font-semibold text-white">{perm.label}</span>
                         <span className="text-[11px] font-semibold text-orange-300/80">
                           {checked ? 'Assigned: 1' : 'Assigned: 0'}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs font-medium">{perm.label}</p>
+                      <p className="mt-1 text-xs opacity-85">{perm.description}</p>
                       <p className="mt-0.5 text-[11px] opacity-75">
                         {isDefault ? 'Included in role default' : 'Not in role default'}
                       </p>
