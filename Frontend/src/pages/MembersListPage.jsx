@@ -19,9 +19,7 @@ export default function MembersListPage({ session, onRefreshSession }) {
     onMemberAdded: (payload) => {
       const added = payload?.member;
       if (!added) return;
-      setMembers((prev) =>
-        prev.some((m) => m.id === added.id) ? prev : [...prev, added]
-      );
+      setMembers((prev) => (prev.some((m) => m.id === added.id) ? prev : [...prev, added]));
     },
     onMemberUpdated: (payload) => {
       const updated = payload?.member;

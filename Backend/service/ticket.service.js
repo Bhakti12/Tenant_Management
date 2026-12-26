@@ -214,11 +214,7 @@ export async function listOrganizationTickets(organizationId, query) {
   }
 }
 
-export async function getOrganizationTicketById(
-  organizationId,
-  ticketId,
-  canViewComments = true
-) {
+export async function getOrganizationTicketById(organizationId, ticketId, canViewComments = true) {
   try {
     const ticketDoc = await findTicketByIdInOrg(ticketId, organizationId);
     if (!ticketDoc) {
@@ -404,8 +400,7 @@ export async function addTicketComment(auth, ticketId, { message }) {
       throw new AppError('Ticket not found', 404, 'TICKET_NOT_FOUND');
     }
 
-    const isAdminOrAgent =
-      auth.role.name === ROLES.ADMIN || auth.role.name === ROLES.AGENT;
+    const isAdminOrAgent = auth.role.name === ROLES.ADMIN || auth.role.name === ROLES.AGENT;
 
     const tasks = [
       createComment({

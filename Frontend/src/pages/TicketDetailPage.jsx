@@ -93,9 +93,7 @@ export default function TicketDetailPage({ session }) {
 
   const isClosed = ticket?.status === 'closed';
   const isAssignedToOther =
-    role.name !== 'admin' &&
-    Boolean(ticket?.assignee?.id) &&
-    ticket.assignee.id !== user.id;
+    role.name !== 'admin' && Boolean(ticket?.assignee?.id) && ticket.assignee.id !== user.id;
   const updateDisabled = !canUpdate || isClosed || isAssignedToOther || updating;
 
   const availableStatuses = ticket
@@ -228,9 +226,7 @@ export default function TicketDetailPage({ session }) {
               </strong>
             </span>
             <span>Created: {new Date(ticket.createdAt).toLocaleString()}</span>
-            {ticket.closedAt && (
-              <span>Closed: {new Date(ticket.closedAt).toLocaleString()}</span>
-            )}
+            {ticket.closedAt && <span>Closed: {new Date(ticket.closedAt).toLocaleString()}</span>}
           </div>
         </div>
 
@@ -278,7 +274,10 @@ export default function TicketDetailPage({ session }) {
             className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
           >
             <div>
-              <label htmlFor="detail-status" className="block text-xs font-medium text-orange-200 mb-1">
+              <label
+                htmlFor="detail-status"
+                className="block text-xs font-medium text-orange-200 mb-1"
+              >
                 Status
               </label>
               <select
@@ -393,7 +392,10 @@ export default function TicketDetailPage({ session }) {
           )}
 
           {canComment && (
-            <form onSubmit={handleAddComment} className="pt-3 border-t border-orange-500/20 space-y-3">
+            <form
+              onSubmit={handleAddComment}
+              className="pt-3 border-t border-orange-500/20 space-y-3"
+            >
               <label
                 htmlFor="comment-message"
                 className="block text-sm font-medium text-orange-200"

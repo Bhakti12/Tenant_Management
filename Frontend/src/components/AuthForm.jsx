@@ -186,19 +186,14 @@ export default function AuthForm({ onAuthSuccess, notice = '' }) {
               className="w-full rounded-lg bg-black/70 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 border border-orange-500/30 focus:border-orange-400 focus:outline-none"
             />
             {errors.organizationName && (
-              <p className="mt-1 text-xs font-medium text-red-400">
-                {errors.organizationName}
-              </p>
+              <p className="mt-1 text-xs font-medium text-red-400">{errors.organizationName}</p>
             )}
           </div>
         )}
 
         {isSignup && (
           <div>
-            <label
-              htmlFor="auth-name"
-              className="block text-sm font-medium text-orange-200 mb-1"
-            >
+            <label htmlFor="auth-name" className="block text-sm font-medium text-orange-200 mb-1">
               Full Name
             </label>
             <input
@@ -211,19 +206,12 @@ export default function AuthForm({ onAuthSuccess, notice = '' }) {
               placeholder="Jane Doe"
               className="w-full rounded-lg bg-black/70 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 border border-orange-500/30 focus:border-orange-400 focus:outline-none"
             />
-            {errors.name && (
-              <p className="mt-1 text-xs font-medium text-red-400">
-                {errors.name}
-              </p>
-            )}
+            {errors.name && <p className="mt-1 text-xs font-medium text-red-400">{errors.name}</p>}
           </div>
         )}
 
         <div>
-          <label
-            htmlFor="auth-email"
-            className="block text-sm font-medium text-orange-200 mb-1"
-          >
+          <label htmlFor="auth-email" className="block text-sm font-medium text-orange-200 mb-1">
             Email
           </label>
           <input
@@ -236,19 +224,12 @@ export default function AuthForm({ onAuthSuccess, notice = '' }) {
             placeholder="you@company.com"
             className="w-full rounded-lg bg-black/70 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 border border-orange-500/30 focus:border-orange-400 focus:outline-none"
           />
-          {errors.email && (
-            <p className="mt-1 text-xs font-medium text-red-400">
-              {errors.email}
-            </p>
-          )}
+          {errors.email && <p className="mt-1 text-xs font-medium text-red-400">{errors.email}</p>}
         </div>
 
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label
-              htmlFor="auth-password"
-              className="block text-sm font-medium text-orange-200"
-            >
+            <label htmlFor="auth-password" className="block text-sm font-medium text-orange-200">
               Password
             </label>
             <button
@@ -270,9 +251,7 @@ export default function AuthForm({ onAuthSuccess, notice = '' }) {
             className="w-full rounded-lg bg-black/70 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 border border-orange-500/30 focus:border-orange-400 focus:outline-none"
           />
           {errors.password && (
-            <p className="mt-1 text-xs font-medium text-red-400">
-              {errors.password}
-            </p>
+            <p className="mt-1 text-xs font-medium text-red-400">{errors.password}</p>
           )}
         </div>
 
@@ -295,9 +274,7 @@ export default function AuthForm({ onAuthSuccess, notice = '' }) {
               className="w-full rounded-lg bg-black/70 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 border border-orange-500/30 focus:border-orange-400 focus:outline-none"
             />
             {errors.confirmPassword && (
-              <p className="mt-1 text-xs font-medium text-red-400">
-                {errors.confirmPassword}
-              </p>
+              <p className="mt-1 text-xs font-medium text-red-400">{errors.confirmPassword}</p>
             )}
           </div>
         )}
@@ -307,11 +284,7 @@ export default function AuthForm({ onAuthSuccess, notice = '' }) {
           disabled={submitting}
           className="mt-2 w-full rounded-lg bg-orange-600/80 hover:bg-orange-500/90 disabled:opacity-50 py-2.5 text-sm font-semibold text-white border border-orange-400/40 active:scale-[0.99] transition cursor-pointer"
         >
-          {submitting
-            ? 'Please wait...'
-            : isSignup
-              ? 'Create Organization & Sign Up'
-              : 'Log In'}
+          {submitting ? 'Please wait...' : isSignup ? 'Create Organization & Sign Up' : 'Log In'}
         </button>
       </form>
 

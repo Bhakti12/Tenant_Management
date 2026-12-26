@@ -143,11 +143,7 @@ function App() {
             <Route
               path="/tickets/new"
               element={
-                canCreateTickets ? (
-                  <CreateTicketPage />
-                ) : (
-                  <Navigate to={defaultRoute} replace />
-                )
+                canCreateTickets ? <CreateTicketPage /> : <Navigate to={defaultRoute} replace />
               }
             />
             <Route
@@ -174,21 +170,14 @@ function App() {
             <Route
               path="/members/new"
               element={
-                canManageMembers ? (
-                  <CreateMemberPage />
-                ) : (
-                  <Navigate to={defaultRoute} replace />
-                )
+                canManageMembers ? <CreateMemberPage /> : <Navigate to={defaultRoute} replace />
               }
             />
             <Route
               path="/members/:memberId/permissions"
               element={
                 canManageMembers ? (
-                  <EditMemberPermissionsPage
-                    session={session}
-                    onRefreshSession={refreshSession}
-                  />
+                  <EditMemberPermissionsPage session={session} onRefreshSession={refreshSession} />
                 ) : (
                   <Navigate to={defaultRoute} replace />
                 )
@@ -197,11 +186,7 @@ function App() {
             <Route
               path="/settings"
               element={
-                canManageMembers ? (
-                  <SlaSettingsPage />
-                ) : (
-                  <Navigate to={defaultRoute} replace />
-                )
+                canManageMembers ? <SlaSettingsPage /> : <Navigate to={defaultRoute} replace />
               }
             />
             <Route path="*" element={<Navigate to={defaultRoute} replace />} />

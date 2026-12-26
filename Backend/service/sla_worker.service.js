@@ -59,8 +59,7 @@ async function processSingleSlaJob(job) {
     }
 
     const isActiveStatus =
-      ticketDoc.status === TICKET_STATUSES.OPEN ||
-      ticketDoc.status === TICKET_STATUSES.IN_PROGRESS;
+      ticketDoc.status === TICKET_STATUSES.OPEN || ticketDoc.status === TICKET_STATUSES.IN_PROGRESS;
     const isHighOrUrgent =
       ticketDoc.priority === TICKET_PRIORITIES.HIGH ||
       ticketDoc.priority === TICKET_PRIORITIES.URGENT;

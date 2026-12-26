@@ -27,11 +27,7 @@ const router = Router();
 
 router.use(authenticate);
 
-router.get(
-  '/assignees',
-  authorizePermission(PERMISSIONS.TICKET_VIEW),
-  listAssigneesController
-);
+router.get('/assignees', authorizePermission(PERMISSIONS.TICKET_VIEW), listAssigneesController);
 
 router.get(
   '/',

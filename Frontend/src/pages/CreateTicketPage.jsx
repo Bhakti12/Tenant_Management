@@ -51,7 +51,8 @@ export default function CreateTicketPage() {
           </p>
           <h1 className="mt-1 text-2xl font-bold text-white">Create Support Ticket</h1>
           <p className="mt-1 text-sm text-orange-200/75">
-            New tickets start with status <span className="font-semibold text-orange-300">Open</span>.
+            New tickets start with status{' '}
+            <span className="font-semibold text-orange-300">Open</span>.
           </p>
         </div>
 
@@ -75,7 +76,10 @@ export default function CreateTicketPage() {
       <section className="rounded-2xl bg-orange-500/10 p-6 border border-orange-500/30">
         <form onSubmit={handleSubmit} className="space-y-4 max-w-2xl">
           <div>
-            <label htmlFor="ticket-title" className="block text-sm font-medium text-orange-200 mb-1">
+            <label
+              htmlFor="ticket-title"
+              className="block text-sm font-medium text-orange-200 mb-1"
+            >
               Title
             </label>
             <input

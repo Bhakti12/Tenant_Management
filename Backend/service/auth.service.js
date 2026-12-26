@@ -206,7 +206,8 @@ export async function login({ email, password, organizationId }) {
       user,
       organization,
       role,
-      groupPermissionId: selectedMembership.groupPermissionId?._id || user.groupPermissionId || null,
+      groupPermissionId:
+        selectedMembership.groupPermissionId?._id || user.groupPermissionId || null,
       permissions: effectivePermissions,
     });
   } catch (error) {

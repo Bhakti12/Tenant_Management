@@ -34,10 +34,7 @@ const rolePermissionSchema = new mongoose.Schema(
   }
 );
 
-rolePermissionSchema.index(
-  { organizationId: 1, userId: 1, permissionId: 1 },
-  { unique: true }
-);
+rolePermissionSchema.index({ organizationId: 1, userId: 1, permissionId: 1 }, { unique: true });
 rolePermissionSchema.index({ organizationId: 1, userId: 1, assigned: 1 });
 
 const RolePermission = mongoose.model('RolePermission', rolePermissionSchema);

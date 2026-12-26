@@ -43,7 +43,8 @@ const SEED_ORGS = [
         comments: [
           {
             authorRole: ROLES.AGENT,
-            message: 'Reproduced locally; checking SameSite cookie attributes on the callback route.',
+            message:
+              'Reproduced locally; checking SameSite cookie attributes on the callback route.',
           },
         ],
       },
@@ -163,9 +164,7 @@ export async function seedDemoData({ resetExisting = true } = {}) {
     }
 
     const roleByName = new Map(rbac.roles.map((r) => [r.name, r]));
-    const groupByRoleId = new Map(
-      rbac.groupPermissions.map((gp) => [gp.roleId.toString(), gp])
-    );
+    const groupByRoleId = new Map(rbac.groupPermissions.map((gp) => [gp.roleId.toString(), gp]));
 
     const hashedPassword = await bcrypt.hash(DEMO_PASSWORD, 10);
     const now = new Date();
@@ -209,8 +208,7 @@ export async function seedDemoData({ resetExisting = true } = {}) {
       for (const ticketSeed of orgSeed.tickets) {
         const creator = userByRole.get(ticketSeed.createdByRole);
         const assignee = ticketSeed.assigneeRole ? userByRole.get(ticketSeed.assigneeRole) : null;
-        const isHighOrUrgent =
-          ticketSeed.priority === 'high' || ticketSeed.priority === 'urgent';
+        const isHighOrUrgent = ticketSeed.priority === 'high' || ticketSeed.priority === 'urgent';
         const isActive = ticketSeed.status === 'open' || ticketSeed.status === 'in_progress';
         const hasStaffComment = ticketSeed.comments.some(
           (c) => c.authorRole === ROLES.ADMIN || c.authorRole === ROLES.AGENT

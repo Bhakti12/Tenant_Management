@@ -41,15 +41,9 @@ export async function ensureRbacSeeded() {
       ]);
     }
 
-    await Promise.all([
-      upsertPermissions(PERMISSION_DEFINITIONS),
-      upsertRoles(ROLE_DEFINITIONS),
-    ]);
+    await Promise.all([upsertPermissions(PERMISSION_DEFINITIONS), upsertRoles(ROLE_DEFINITIONS)]);
 
-    const [allPermissions, allRoles] = await Promise.all([
-      findAllPermissions(),
-      findAllRoles(),
-    ]);
+    const [allPermissions, allRoles] = await Promise.all([findAllPermissions(), findAllRoles()]);
 
     const permIdByKey = new Map(allPermissions.map((perm) => [perm.key, perm._id]));
     const roleByName = new Map(allRoles.map((role) => [role.name, role]));
@@ -58,9 +52,7 @@ export async function ensureRbacSeeded() {
       const roleDoc = roleByName.get(def.name);
       if (!roleDoc) continue;
 
-      const permissionIds = def.permissions
-        .map((key) => permIdByKey.get(key))
-        .filter(Boolean);
+      const permissionIds = def.permissions.map((key) => permIdByKey.get(key)).filter(Boolean);
 
       await upsertGroupPermission(roleDoc._id, permissionIds);
     }

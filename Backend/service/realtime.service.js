@@ -124,8 +124,7 @@ export function disconnectUserFromOrganization(
         try {
           client.res.write(revokedPayload);
           client.res.end();
-        } catch {
-        }
+        } catch {}
         clients.delete(client);
       }
     }

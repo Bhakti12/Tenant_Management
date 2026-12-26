@@ -137,7 +137,10 @@ export default function TicketsListPage({ session }) {
       <section className="rounded-2xl bg-orange-500/10 p-5 border border-orange-500/30">
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div>
-            <label htmlFor="filter-status" className="block text-xs font-medium text-orange-200 mb-1">
+            <label
+              htmlFor="filter-status"
+              className="block text-xs font-medium text-orange-200 mb-1"
+            >
               Status
             </label>
             <select

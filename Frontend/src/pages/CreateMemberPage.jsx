@@ -53,7 +53,8 @@ export default function CreateMemberPage() {
           </p>
           <h1 className="mt-1 text-2xl font-bold text-white">Create Organization Member</h1>
           <p className="mt-1 text-sm text-orange-200/75">
-            Add a new member with a default role. They can log in right away using these credentials.
+            Add a new member with a default role. They can log in right away using these
+            credentials.
           </p>
         </div>
 
@@ -91,7 +92,10 @@ export default function CreateMemberPage() {
           </div>
 
           <div>
-            <label htmlFor="member-email" className="block text-sm font-medium text-orange-200 mb-1">
+            <label
+              htmlFor="member-email"
+              className="block text-sm font-medium text-orange-200 mb-1"
+            >
               Email
             </label>
             <input

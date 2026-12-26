@@ -230,7 +230,10 @@ export const swaggerSpec = {
             description: 'Current session fetched',
             content: jsonContent({ $ref: '#/components/schemas/SuccessResponse' }),
           },
-          401: { description: 'Unauthorized or session expired', content: jsonContent(errorResponseRef) },
+          401: {
+            description: 'Unauthorized or session expired',
+            content: jsonContent(errorResponseRef),
+          },
         },
       },
     },
@@ -290,7 +293,10 @@ export const swaggerSpec = {
             content: jsonContent({ $ref: '#/components/schemas/SuccessResponse' }),
           },
           400: { description: 'Validation error', content: jsonContent(errorResponseRef) },
-          403: { description: 'Forbidden or role transition disallowed', content: jsonContent(errorResponseRef) },
+          403: {
+            description: 'Forbidden or role transition disallowed',
+            content: jsonContent(errorResponseRef),
+          },
           404: { description: 'Member not found', content: jsonContent(errorResponseRef) },
         },
       },
@@ -341,7 +347,10 @@ export const swaggerSpec = {
             description: 'Member removed',
             content: jsonContent({ $ref: '#/components/schemas/SuccessResponse' }),
           },
-          400: { description: 'Cannot remove self or last admin', content: jsonContent(errorResponseRef) },
+          400: {
+            description: 'Cannot remove self or last admin',
+            content: jsonContent(errorResponseRef),
+          },
           403: { description: 'Forbidden', content: jsonContent(errorResponseRef) },
           404: { description: 'Member not found', content: jsonContent(errorResponseRef) },
         },
@@ -364,7 +373,8 @@ export const swaggerSpec = {
     '/api/tickets': {
       get: {
         tags: ['Tickets'],
-        summary: 'List tickets with status, priority, assignee filters and pagination (ticket:view)',
+        summary:
+          'List tickets with status, priority, assignee filters and pagination (ticket:view)',
         security: protectedSecurity,
         parameters: [
           {
@@ -450,7 +460,8 @@ export const swaggerSpec = {
       },
       patch: {
         tags: ['Tickets'],
-        summary: 'Update ticket status, priority, or assignee (ticket:update_status / _priority / _assignee)',
+        summary:
+          'Update ticket status, priority, or assignee (ticket:update_status / _priority / _assignee)',
         security: protectedSecurity,
         parameters: [
           {
@@ -469,7 +480,10 @@ export const swaggerSpec = {
             description: 'Ticket updated',
             content: jsonContent({ $ref: '#/components/schemas/SuccessResponse' }),
           },
-          400: { description: 'Closed ticket or invalid transition', content: jsonContent(errorResponseRef) },
+          400: {
+            description: 'Closed ticket or invalid transition',
+            content: jsonContent(errorResponseRef),
+          },
           403: { description: 'Forbidden', content: jsonContent(errorResponseRef) },
           404: { description: 'Ticket not found', content: jsonContent(errorResponseRef) },
         },

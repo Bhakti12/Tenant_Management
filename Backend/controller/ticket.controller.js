@@ -94,11 +94,7 @@ export async function updateTicketController(req, res, next) {
 
 export async function addCommentController(req, res, next) {
   try {
-    const { comment, audit } = await addTicketComment(
-      req.auth,
-      req.params.ticketId,
-      req.body
-    );
+    const { comment, audit } = await addTicketComment(req.auth, req.params.ticketId, req.body);
     res.locals.audit = audit;
 
     return sendResponse(res, {

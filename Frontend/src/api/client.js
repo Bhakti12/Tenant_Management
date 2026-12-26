@@ -109,8 +109,7 @@ export const ticketApi = {
   },
   getById: (ticketId) => apiRequest(`/tickets/${ticketId}`),
   create: (data) => apiRequest('/tickets', { method: 'POST', body: data }),
-  update: (ticketId, data) =>
-    apiRequest(`/tickets/${ticketId}`, { method: 'PATCH', body: data }),
+  update: (ticketId, data) => apiRequest(`/tickets/${ticketId}`, { method: 'PATCH', body: data }),
   addComment: (ticketId, message) =>
     apiRequest(`/tickets/${ticketId}/comments`, {
       method: 'POST',

@@ -2,16 +2,12 @@ import { PERMISSION_LABELS } from '../constants/permissions';
 
 export default function MyPermissionsPage({ session }) {
   const { user, permissions } = session;
-  const allowedPermissions = PERMISSION_LABELS.filter((item) =>
-    permissions.includes(item.key)
-  );
+  const allowedPermissions = PERMISSION_LABELS.filter((item) => permissions.includes(item.key));
 
   return (
     <div className="space-y-6">
       <div className="rounded-2xl bg-orange-500/10 p-6 border border-orange-500/30">
-        <h1 className="text-2xl font-bold text-white">
-          Permissions for {user.name}
-        </h1>
+        <h1 className="text-2xl font-bold text-white">Permissions for {user.name}</h1>
       </div>
 
       {allowedPermissions.length === 0 ? (

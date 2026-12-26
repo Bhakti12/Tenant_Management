@@ -68,9 +68,7 @@ export async function listOrganizationMembers(organizationId) {
         findOrgRolePermissions(organizationId),
       ]);
 
-    const groupPermByRoleId = new Map(
-      groupPermissions.map((gp) => [gp.roleId.toString(), gp])
-    );
+    const groupPermByRoleId = new Map(groupPermissions.map((gp) => [gp.roleId.toString(), gp]));
 
     const rolePermByUserId = new Map();
     for (const row of orgRolePermissions) {
@@ -263,11 +261,7 @@ export async function changeMemberRole(organizationId, actorUserId, memberId, { 
       }),
     ]);
 
-    await seedUserRolePermissionsFromGroup(
-      organizationId,
-      membership.userId._id,
-      targetRole._id
-    );
+    await seedUserRolePermissionsFromGroup(organizationId, membership.userId._id, targetRole._id);
     const userRolePermissions = await findUserRolePermissions(
       organizationId,
       membership.userId._id
