@@ -23,3 +23,22 @@ export async function findOrganizationBySlug(slug) {
     throw error;
   }
 }
+
+export async function updateOrganizationSettings(organizationId, slaTimeLimitMinutes) {
+  try {
+    return await Organization.findByIdAndUpdate(
+      organizationId,
+      {
+        $set: {
+          'settings.slaTimeLimitMinutes': slaTimeLimitMinutes,
+        },
+      },
+      {
+        returnDocument: 'after',
+        runValidators: true,
+      }
+    );
+  } catch (error) {
+    throw error;
+  }
+}

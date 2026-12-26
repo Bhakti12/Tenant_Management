@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ticketApi } from '../api/client';
 import {
   PRIORITY_BADGE_STYLES,
@@ -8,15 +8,19 @@ import {
   TICKET_PRIORITY_OPTIONS,
   TICKET_STATUS_OPTIONS,
 } from '../constants/tickets';
+import { useOrganizationAssignees } from '../hooks/useOrganizationAssignees';
 import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
+import { useTimedMessage } from '../hooks/useTimedMessage';
 
 const PAGE_LIMIT = 8;
 
 export default function TicketsListPage({ session }) {
+  const location = useLocation();
   const canCreate = session.permissions.includes('ticket:create');
 
+  const [feedback] = useTimedMessage(location.state?.feedback || '');
   const [tickets, setTickets] = useState([]);
-  const [assignees, setAssignees] = useState([]);
+  const assignees = useOrganizationAssignees(true);
   const [meta, setMeta] = useState({
     page: 1,
     limit: PAGE_LIMIT,
@@ -40,23 +44,6 @@ export default function TicketsListPage({ session }) {
     onTicketCreated: () => setLiveVersion((v) => v + 1),
     onTicketUpdated: () => setLiveVersion((v) => v + 1),
   });
-
-  useEffect(() => {
-    let cancelled = false;
-
-    ticketApi
-      .assignees()
-      .then((data) => {
-        if (!cancelled) {
-          setAssignees(data.assignees || []);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,9 +116,6 @@ export default function TicketsListPage({ session }) {
             )}
           </div>
           <h1 className="mt-1 text-2xl font-bold text-white">Tickets</h1>
-          <p className="mt-1 text-sm text-orange-200/75">
-            Filter tickets by status, priority, or assignee.
-          </p>
         </div>
 
         {canCreate && (
@@ -143,6 +127,12 @@ export default function TicketsListPage({ session }) {
           </Link>
         )}
       </div>
+
+      {feedback && (
+        <div className="rounded-xl bg-orange-500/15 px-4 py-3 text-sm font-medium text-orange-200 border border-orange-500/35">
+          {feedback}
+        </div>
+      )}
 
       <section className="rounded-2xl bg-orange-500/10 p-5 border border-orange-500/30">
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
