@@ -15,6 +15,10 @@ function extractToken(req) {
       return authHeader.slice(7).trim();
     }
 
+    if (req.baseUrl === '/api/events' && typeof req.query?.token === 'string' && req.query.token) {
+      return req.query.token.trim();
+    }
+
     return null;
   } catch (error) {
     throw error;
@@ -96,6 +100,25 @@ export function authorizePermission(...requiredPermissions) {
       const hasAll = requiredPermissions.every((perm) => userPermissions.includes(perm));
 
       if (!hasAll) {
+        return next(
+          new AppError('You do not have permission to perform this action', 403, 'FORBIDDEN')
+        );
+      }
+
+      return next();
+    } catch (error) {
+      return next(error);
+    }
+  };
+}
+
+export function authorizeAnyPermission(...allowedPermissions) {
+  return (req, _res, next) => {
+    try {
+      const userPermissions = req.auth?.permissions || [];
+      const hasAny = allowedPermissions.some((perm) => userPermissions.includes(perm));
+
+      if (!hasAny) {
         return next(
           new AppError('You do not have permission to perform this action', 403, 'FORBIDDEN')
         );

@@ -14,8 +14,12 @@ export default function TicketDetailPage({ session }) {
   const { ticketId } = useParams();
   const { user, role, permissions } = session;
 
-  const canUpdate = permissions.includes('ticket:update');
-  const canComment = permissions.includes('ticket:create');
+  const canViewComments = permissions.includes('comment:view');
+  const canUpdateStatus = permissions.includes('ticket:update_status');
+  const canUpdatePriority = permissions.includes('ticket:update_priority');
+  const canUpdateAssignee = permissions.includes('ticket:update_assignee');
+  const canUpdate = canUpdateStatus || canUpdatePriority || canUpdateAssignee;
+  const canComment = permissions.includes('comment:create');
 
   const [ticket, setTicket] = useState(null);
   const [comments, setComments] = useState([]);
@@ -105,11 +109,12 @@ export default function TicketDetailPage({ session }) {
     setErrorMsg('');
 
     try {
-      const updated = await ticketApi.update(ticket.id, {
-        status,
-        priority,
-        assigneeId: assigneeId || null,
-      });
+      const payload = {};
+      if (canUpdateStatus) payload.status = status;
+      if (canUpdatePriority) payload.priority = priority;
+      if (canUpdateAssignee) payload.assigneeId = assigneeId || null;
+
+      const updated = await ticketApi.update(ticket.id, payload);
       setTicket(updated);
       setStatus(updated.status);
       setPriority(updated.priority);
@@ -279,7 +284,7 @@ export default function TicketDetailPage({ session }) {
               <select
                 id="detail-status"
                 value={status}
-                disabled={updateDisabled}
+                disabled={updateDisabled || !canUpdateStatus}
                 onChange={(e) => setStatus(e.target.value)}
                 className="w-full rounded-lg bg-black/70 px-3 py-2 text-sm text-white border border-orange-500/30 focus:border-orange-400 focus:outline-none disabled:opacity-45 disabled:cursor-not-allowed"
               >
@@ -301,7 +306,7 @@ export default function TicketDetailPage({ session }) {
               <select
                 id="detail-priority"
                 value={priority}
-                disabled={updateDisabled}
+                disabled={updateDisabled || !canUpdatePriority}
                 onChange={(e) => setPriority(e.target.value)}
                 className="w-full rounded-lg bg-black/70 px-3 py-2 text-sm text-white border border-orange-500/30 focus:border-orange-400 focus:outline-none disabled:opacity-45 disabled:cursor-not-allowed"
               >
@@ -323,7 +328,7 @@ export default function TicketDetailPage({ session }) {
               <select
                 id="detail-assignee"
                 value={assigneeId}
-                disabled={updateDisabled}
+                disabled={updateDisabled || !canUpdateAssignee}
                 onChange={(e) => setAssigneeId(e.target.value)}
                 className="w-full rounded-lg bg-black/70 px-3 py-2 text-sm text-white border border-orange-500/30 focus:border-orange-400 focus:outline-none disabled:opacity-45 disabled:cursor-not-allowed"
               >
@@ -349,63 +354,71 @@ export default function TicketDetailPage({ session }) {
         </section>
       )}
 
-      <section className="rounded-2xl bg-orange-500/10 p-6 border border-orange-500/30 space-y-5">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-base font-semibold text-white">Comments</h2>
-          <span className="text-xs font-semibold text-orange-300">
-            {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
-          </span>
-        </div>
-
-        {comments.length === 0 ? (
-          <p className="text-sm text-orange-200/70">No comments yet.</p>
-        ) : (
-          <div className="space-y-3">
-            {comments.map((comment) => (
-              <div
-                key={comment.id}
-                className="rounded-xl bg-black/70 p-4 border border-orange-500/20 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-orange-300">
-                    {comment.author ? comment.author.name : 'Unknown'}
-                  </span>
-                  <span className="text-neutral-500">
-                    {new Date(comment.createdAt).toLocaleString()}
-                  </span>
-                </div>
-                <p className="text-sm text-neutral-200 whitespace-pre-wrap">{comment.message}</p>
-              </div>
-            ))}
+      {(canViewComments || canComment) && (
+        <section className="rounded-2xl bg-orange-500/10 p-6 border border-orange-500/30 space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-base font-semibold text-white">Comments</h2>
+            {canViewComments && (
+              <span className="text-xs font-semibold text-orange-300">
+                {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
+              </span>
+            )}
           </div>
-        )}
 
-        {canComment && (
-          <form onSubmit={handleAddComment} className="pt-3 border-t border-orange-500/20 space-y-3">
-            <label
-              htmlFor="comment-message"
-              className="block text-sm font-medium text-orange-200"
-            >
-              Add a Comment
-            </label>
-            <textarea
-              id="comment-message"
-              rows={3}
-              value={commentMessage}
-              onChange={(e) => setCommentMessage(e.target.value)}
-              placeholder="Write your reply..."
-              className="w-full rounded-lg bg-black/70 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 border border-orange-500/30 focus:border-orange-400 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={postingComment}
-              className="rounded-lg bg-orange-600/80 hover:bg-orange-500/90 disabled:opacity-50 px-5 py-2 text-sm font-semibold text-white border border-orange-400/40 transition cursor-pointer"
-            >
-              {postingComment ? 'Posting...' : 'Post Comment'}
-            </button>
-          </form>
-        )}
-      </section>
+          {!canViewComments ? (
+            <p className="text-sm text-orange-200/70">
+              You do not have permission to view comments.
+            </p>
+          ) : comments.length === 0 ? (
+            <p className="text-sm text-orange-200/70">No comments yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {comments.map((comment) => (
+                <div
+                  key={comment.id}
+                  className="rounded-xl bg-black/70 p-4 border border-orange-500/20 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-orange-300">
+                      {comment.author ? comment.author.name : 'Unknown'}
+                    </span>
+                    <span className="text-neutral-500">
+                      {new Date(comment.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="text-sm text-neutral-200 whitespace-pre-wrap">{comment.message}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {canComment && (
+            <form onSubmit={handleAddComment} className="pt-3 border-t border-orange-500/20 space-y-3">
+              <label
+                htmlFor="comment-message"
+                className="block text-sm font-medium text-orange-200"
+              >
+                Add a Comment
+              </label>
+              <textarea
+                id="comment-message"
+                rows={3}
+                value={commentMessage}
+                onChange={(e) => setCommentMessage(e.target.value)}
+                placeholder="Write your reply..."
+                className="w-full rounded-lg bg-black/70 px-3.5 py-2.5 text-sm text-white placeholder-neutral-500 border border-orange-500/30 focus:border-orange-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={postingComment}
+                className="rounded-lg bg-orange-600/80 hover:bg-orange-500/90 disabled:opacity-50 px-5 py-2 text-sm font-semibold text-white border border-orange-400/40 transition cursor-pointer"
+              >
+                {postingComment ? 'Posting...' : 'Post Comment'}
+              </button>
+            </form>
+          )}
+        </section>
+      )}
     </div>
   );
 }

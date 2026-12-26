@@ -10,7 +10,11 @@ import {
   updateTicketController,
 } from '../controller/ticket.controller.js';
 import auditLog from '../middleware/audit.middleware.js';
-import { authenticate, authorizePermission } from '../middleware/auth.middleware.js';
+import {
+  authenticate,
+  authorizeAnyPermission,
+  authorizePermission,
+} from '../middleware/auth.middleware.js';
 import {
   validateCreateComment,
   validateCreateTicket,
@@ -53,7 +57,11 @@ router.get(
 
 router.patch(
   '/:ticketId',
-  authorizePermission(PERMISSIONS.TICKET_UPDATE),
+  authorizeAnyPermission(
+    PERMISSIONS.TICKET_UPDATE_STATUS,
+    PERMISSIONS.TICKET_UPDATE_PRIORITY,
+    PERMISSIONS.TICKET_UPDATE_ASSIGNEE
+  ),
   validateUpdateTicket,
   auditLog({ action: 'TICKET_UPDATED', entity: 'TICKET' }),
   updateTicketController
@@ -61,14 +69,14 @@ router.patch(
 
 router.get(
   '/:ticketId/comments',
-  authorizePermission(PERMISSIONS.TICKET_VIEW),
+  authorizePermission(PERMISSIONS.COMMENT_VIEW),
   validateTicketIdParam,
   listCommentsController
 );
 
 router.post(
   '/:ticketId/comments',
-  authorizePermission(PERMISSIONS.TICKET_CREATE),
+  authorizePermission(PERMISSIONS.COMMENT_CREATE),
   validateCreateComment,
   auditLog({ action: 'COMMENT_ADDED', entity: 'COMMENT' }),
   addCommentController

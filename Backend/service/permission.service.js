@@ -1,5 +1,10 @@
-import { PERMISSION_DEFINITIONS, ROLE_DEFINITIONS } from '../config/rbac_config.js';
+import {
+  PERMISSION_DEFINITIONS,
+  ROLE_DEFINITIONS,
+  VALID_PERMISSION_KEYS,
+} from '../config/rbac_config.js';
 import GroupPermission from '../model/group_permission.model.js';
+import Membership from '../model/membership.model.js';
 import Permission from '../model/permission.model.js';
 import Role from '../model/role.model.js';
 import RolePermission from '../model/role_permission.model.js';
@@ -23,6 +28,18 @@ export async function ensureRbacSeeded() {
       GroupPermission.syncIndexes(),
       RolePermission.syncIndexes(),
     ]);
+
+    const obsoletePermissions = await Permission.find({
+      key: { $nin: VALID_PERMISSION_KEYS },
+    }).select('_id');
+
+    if (obsoletePermissions.length > 0) {
+      const obsoleteIds = obsoletePermissions.map((p) => p._id);
+      await Promise.all([
+        RolePermission.deleteMany({ permissionId: { $in: obsoleteIds } }),
+        Permission.deleteMany({ _id: { $in: obsoleteIds } }),
+      ]);
+    }
 
     await Promise.all([
       upsertPermissions(PERMISSION_DEFINITIONS),
@@ -49,6 +66,36 @@ export async function ensureRbacSeeded() {
     }
 
     const groupPermissions = await findAllGroupPermissions();
+    const defaultSetByRoleId = new Map(
+      groupPermissions.map((gp) => [
+        gp.roleId.toString(),
+        new Set((gp.permissions || []).map((p) => p._id.toString())),
+      ])
+    );
+
+    const activeMemberships = await Membership.find({ status: 'active' }).lean();
+    for (const membership of activeMemberships) {
+      const existingRows = await RolePermission.find({
+        organizationId: membership.organizationId,
+        userId: membership.userId,
+      }).lean();
+
+      const existingPermIds = new Set(existingRows.map((r) => r.permissionId.toString()));
+      const defaultSet = defaultSetByRoleId.get(membership.roleId.toString()) || new Set();
+      const missingDocs = allPermissions
+        .filter((perm) => !existingPermIds.has(perm._id.toString()))
+        .map((perm) => ({
+          organizationId: membership.organizationId,
+          userId: membership.userId,
+          roleId: membership.roleId,
+          permissionId: perm._id,
+          assigned: defaultSet.has(perm._id.toString()) ? 1 : 0,
+        }));
+
+      if (missingDocs.length > 0) {
+        await RolePermission.insertMany(missingDocs);
+      }
+    }
 
     return {
       permissions: allPermissions,

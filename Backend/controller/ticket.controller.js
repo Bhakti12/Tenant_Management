@@ -1,3 +1,4 @@
+import { PERMISSIONS } from '../config/rbac_config.js';
 import sendResponse from '../config/response_handler.js';
 import {
   addTicketComment,
@@ -55,7 +56,12 @@ export async function listTicketsController(req, res, next) {
 
 export async function getTicketController(req, res, next) {
   try {
-    const data = await getOrganizationTicketById(req.auth.organization._id, req.params.ticketId);
+    const canViewComments = req.auth.permissions.includes(PERMISSIONS.COMMENT_VIEW);
+    const data = await getOrganizationTicketById(
+      req.auth.organization._id,
+      req.params.ticketId,
+      canViewComments
+    );
 
     return sendResponse(res, {
       statusCode: 200,

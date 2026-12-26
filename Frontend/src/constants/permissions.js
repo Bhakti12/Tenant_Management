@@ -1,18 +1,38 @@
 export const PERMISSION_LABELS = [
   {
     key: 'ticket:view',
-    label: 'View tickets & comments',
-    description: 'Read tickets and comments inside the organization.',
+    label: 'View tickets',
+    description: 'Read tickets and filter the ticket list.',
+  },
+  {
+    key: 'comment:view',
+    label: 'View comments',
+    description: 'Read comments posted on tickets.',
   },
   {
     key: 'ticket:create',
-    label: 'Create tickets & add comments',
-    description: 'Open new support tickets and post replies.',
+    label: 'Create tickets',
+    description: 'Open new support tickets.',
   },
   {
-    key: 'ticket:update',
-    label: 'Update status, priority & assignee',
-    description: 'Change ticket status, priority level, or assignee.',
+    key: 'comment:create',
+    label: 'Add comments',
+    description: 'Post replies and updates on tickets.',
+  },
+  {
+    key: 'ticket:update_status',
+    label: 'Update ticket status',
+    description: 'Transition tickets between open, in progress, resolved, and closed.',
+  },
+  {
+    key: 'ticket:update_priority',
+    label: 'Update ticket priority',
+    description: 'Change ticket priority (low, medium, high, urgent).',
+  },
+  {
+    key: 'ticket:update_assignee',
+    label: 'Update ticket assignee',
+    description: 'Assign or unassign tickets within the organization.',
   },
   {
     key: 'member:manage',

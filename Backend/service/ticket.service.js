@@ -1,6 +1,6 @@
 import { SLA_TIME_LIMIT_MINUTES } from '../config/env_config.js';
 import { AppError } from '../config/error_handler.js';
-import { ROLES } from '../config/rbac_config.js';
+import { PERMISSIONS, ROLES } from '../config/rbac_config.js';
 import {
   ALLOWED_STATUS_TRANSITIONS,
   TICKET_PRIORITIES,
@@ -214,14 +214,20 @@ export async function listOrganizationTickets(organizationId, query) {
   }
 }
 
-export async function getOrganizationTicketById(organizationId, ticketId) {
+export async function getOrganizationTicketById(
+  organizationId,
+  ticketId,
+  canViewComments = true
+) {
   try {
     const ticketDoc = await findTicketByIdInOrg(ticketId, organizationId);
     if (!ticketDoc) {
       throw new AppError('Ticket not found', 404, 'TICKET_NOT_FOUND');
     }
 
-    const commentDocs = await findCommentsByTicketInOrg(ticketId, organizationId);
+    const commentDocs = canViewComments
+      ? await findCommentsByTicketInOrg(ticketId, organizationId)
+      : [];
 
     return {
       ticket: formatTicket(ticketDoc),
@@ -271,6 +277,9 @@ export async function updateOrganizationTicket(auth, ticketId, updates) {
 
     let nextStatus = existing.status;
     if (updates.status !== undefined && updates.status !== existing.status) {
+      if (!auth.permissions.includes(PERMISSIONS.TICKET_UPDATE_STATUS)) {
+        throw new AppError('You do not have permission to update ticket status', 403, 'FORBIDDEN');
+      }
       const allowed = ALLOWED_STATUS_TRANSITIONS[existing.status] || [];
       if (!allowed.includes(updates.status)) {
         throw new AppError(
@@ -287,13 +296,31 @@ export async function updateOrganizationTicket(auth, ticketId, updates) {
     }
 
     let nextPriority = existing.priority;
-    if (updates.priority !== undefined) {
+    if (updates.priority !== undefined && updates.priority !== existing.priority) {
+      if (!auth.permissions.includes(PERMISSIONS.TICKET_UPDATE_PRIORITY)) {
+        throw new AppError(
+          'You do not have permission to update ticket priority',
+          403,
+          'FORBIDDEN'
+        );
+      }
       setFields.priority = updates.priority;
       nextPriority = updates.priority;
     }
 
     if (updates.assigneeId !== undefined) {
-      setFields.assigneeId = await resolveAssigneeId(organizationId, updates.assigneeId);
+      const currentAssigneeStr = existing.assigneeId?._id?.toString() || null;
+      const requestedAssigneeStr = updates.assigneeId ? updates.assigneeId.toString() : null;
+      if (requestedAssigneeStr !== currentAssigneeStr) {
+        if (!auth.permissions.includes(PERMISSIONS.TICKET_UPDATE_ASSIGNEE)) {
+          throw new AppError(
+            'You do not have permission to update ticket assignee',
+            403,
+            'FORBIDDEN'
+          );
+        }
+        setFields.assigneeId = await resolveAssigneeId(organizationId, updates.assigneeId);
+      }
     }
 
     if (updates.title !== undefined) {
