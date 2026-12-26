@@ -91,10 +91,21 @@ npm run build      # Build production bundle into dist/
 
 ## 2. Architecture
 
+### Big Picture (In Plain English)
+
+Think of **Tenant Management** like a multi-company office building sharing one support platform:
+
+- **Organizations (Tenants):** Every company gets its own isolated workspace. Members of *Acme Support* can never see or change tickets, users, or settings belonging to *Beta Cloud*.
+- **Roles & Per-User Permissions (RBAC):** Each company has an **Admin** (manager), **Agents** (support staff), and **Viewers** (read-only observers). Even better, an Admin can turn individual abilities on or off for a specific Agent or Viewer (for example, allowing one Agent to assign tickets while blocking another from changing priority).
+- **Tickets & SLA Alerts:** Teams track customer issues from `open` → `in_progress` → `resolved` → `closed`. If a **High** or **Urgent** ticket does not receive a reply from an Admin or Agent within the company's time limit (the **SLA**), a background worker flags it as **Overdue** and immediately flashes a live alert to everyone in that organization.
+- **Live Updates & Audit Trail:** Ticket edits, new comments, SLA alerts, and permission changes appear on screen in real time without refreshing the browser, and every important change is recorded in an audit log.
+
+### System Diagram
+
 ```text
 +-----------------------------------+        HTTP / SSE (/api, /api/events)        +-------------------------------------+
 |     Frontend (React + Vite)       | <------------------------------------------> |       Backend (Express 5, ESM)      |
-|  Auth, Tickets, Comments, Admin   |      (Proxied via Vite dev)         |  Auth / RBAC / Audit Middleware     |
+|  Auth, Tickets, Comments, Admin   |       (Proxied via Vite dev / Nginx)         |  Auth / RBAC / Audit Middleware     |
 +-----------------------------------+                                              |  Controllers -> Services -> Repos   |
                                                                                    +------------------+------------------+
                                                                                                       |
@@ -118,6 +129,52 @@ npm run build      # Build production bundle into dist/
 - **Service & Repository Layer (`Backend/service/`, `repository/`):** Encapsulates organization-scoped queries, RBAC resolution (`GroupPermission` defaults + per-user `RolePermission` `assigned: 0|1`), ticket status transitions, and SSE fan-out (`realtime.service.js`).
 - **SLA Background Worker (`Backend/service/sla_worker.service.js`):** Runs inside the backend process outside HTTP request lifecycles, persisting `SLA_ALERT` jobs in MongoDB (`BackgroundJob`) so checks survive server restarts.
 
+### Database Design (11 MongoDB Collections)
+
+Every business record (tickets, comments, memberships, user permissions, background jobs, audit logs) carries an `organizationId`. The server reads `organizationId` **only** from the authenticated user's verified token and active `Membership`—never from client request parameters—so cross-company data access is structurally blocked.
+
+| Collection | Plain-English Purpose | Key Technical Fields & Indexes |
+|---|---|---|
+| `Organization` | A company workspace and its SLA timer setting | `name`, unique `slug`, `settings.slaTimeLimitMinutes` (default `5`) |
+| `User` | A person's login account (`password` hashed with bcrypt, hidden by default) | `name`, unique lowercase `email`, `password` (`select: false`), `roleId`, `groupPermissionId` |
+| `Membership` | Links a `User` to an `Organization` with their role and active session version | `organizationId`, `userId`, `roleId`, `groupPermissionId`, `status` (`active / invited / removed`), `sessionVersion`; unique `(organizationId, userId)` |
+| `Role` | The 3 system roles: `admin`, `agent`, `viewer` | `name`, `description`, `isSystemRole` |
+| `Permission` | The 8 individual actions a user can perform | Unique `key`, `description`, `module` |
+| `GroupPermission` | Default permissions bundled for each role (`admin`, `agent`, `viewer`) | Unique `roleId`, `permissions[]` |
+| `RolePermission` | Per-user permission switches inside an org (`1` = allowed, `0` = denied) | `organizationId`, `userId`, `roleId`, `permissionId`, `assigned` (`0` or `1`); unique `(organizationId, userId, permissionId)` |
+| `Ticket` | Customer support requests and their SLA state | `organizationId`, `title`, `description`, `status`, `priority`, `assigneeId`, `createdBy`, `sla.{isOverdue, dueAt, lastActivityAt}`, `closedAt` |
+| `Comment` | Replies on a ticket | `organizationId`, `ticketId`, `userId`, `message` |
+| `BackgroundJob` | Scheduled SLA alert tasks stored safely on disk in MongoDB | `organizationId`, `ticketId`, `type` (`SLA_ALERT`), `status` (`pending / processing / completed / failed`), `scheduledAt`, `attempts` |
+| `AuditLog` | Immutable activity trail of who changed what and when | `organizationId`, `userId`, `action`, `entity`, `entityId`, `description`, `changes.{before, after}`, `metadata.{ipAddress, userAgent}`, immutable `createdAt` |
+
+### How RBAC (Roles & Permissions) Works
+
+1. **Roles & Default Abilities:**
+   - **Admin:** All 8 permissions (view/create tickets & comments, update status/priority/assignee on any ticket, manage members & SLA settings).
+   - **Agent:** 7 default permissions (view/create tickets & comments, and update status/priority/assignee on tickets **assigned to them or unassigned**; cannot manage members).
+   - **Viewer:** 2 default permissions (`ticket:view`, `comment:view` — read-only).
+2. **8 Granular Permissions:** Instead of one coarse "edit" switch, access is split into 8 server-enforced permissions:
+   - `ticket:view`, `comment:view`, `ticket:create`, `comment:create`, `ticket:update_status`, `ticket:update_priority`, `ticket:update_assignee`, `member:manage`.
+3. **Per-User Customization & Role Guardrails:**
+   - When a user joins or is created, `RolePermission` rows (`assigned: 1` or `0`) are initialized from their role's `GroupPermission` defaults.
+   - An Admin can customize individual permissions for an Agent or Viewer on `/members/:memberId/permissions`. Admins cannot modify their own role or permissions, an `agent` cannot be promoted to `admin`, and a `viewer` cannot be promoted to `agent` or `admin`.
+   - Every API endpoint checks permissions on the server (`authorizePermission` / `authorizeAnyPermission`), and the UI hides controls the user isn't allowed to use.
+4. **Instant Session Invalidation (`sessionVersion`):**
+   - When an Admin changes a member's permissions or role (or removes them), the backend increments `Membership.sessionVersion` and emits `session:revoked` over SSE. Affected active sessions are immediately logged out and must sign in again so stale permissions never linger.
+
+### How Ticket Lifecycle, SLA Alerts, Real-Time Updates & Audit Logs Work
+
+- **Ticket Status Flow:**
+  - Allowed statuses: `open`, `in_progress`, `resolved`, and `closed`.
+  - Tickets can move between `open`, `in_progress`, and `resolved`, or transition to `closed`. Once **`closed`**, a ticket is permanently locked (`ALLOWED_STATUS_TRANSITIONS.closed = []`) and rejects all edits.
+- **SLA Timer & Background Worker:**
+  - **In plain terms:** When someone opens a **High** or **Urgent** ticket (or raises an active ticket to High/Urgent), a countdown starts using the organization's `slaTimeLimitMinutes` (default `5` minutes, configurable by Admin down to fractions like `0.5` min for demos). Only a reply from an **Admin or Agent**—or resolving/closing the ticket—stops the clock. Viewer comments do **not** clear the SLA timer.
+  - **Under the hood:** Creating/escalating a `high`/`urgent` ticket writes a `pending` `SLA_ALERT` record into MongoDB's `BackgroundJob` collection (`scheduledAt = dueAt`). Outside the HTTP request lifecycle, `sla_worker.service.js` wakes every `SLA_POLL_INTERVAL_MS` (`5000` ms), atomically claims due jobs via `findOneAndUpdate`, verifies there is still no active Admin/Agent comment, marks `sla.isOverdue = true`, logs `SLA_OVERDUE` to `AuditLog`, and broadcasts `ticket:sla_overdue` + `ticket:updated` over SSE. Because jobs live in MongoDB (and `processing` jobs are recovered on startup), alerts still fire if the API restarts.
+- **Real-Time Live Updates (SSE):**
+  - Authenticated clients open `GET /api/events`. `realtime.service.js` groups connections by `organizationId` and checks each subscriber's permissions (`canViewTickets`, `canManageMembers`) before pushing `ticket:created`, `ticket:updated`, `ticket:sla_overdue`, `comment:created`, `member:*`, or `session:revoked` events.
+- **Audit Log:**
+  - `auditLog` middleware automatically writes an `AuditLog` entry on successful signup, login, logout, member addition/role/permission/removal, org SLA update, ticket creation/status change/update, and comment creation (alongside worker-generated `SLA_OVERDUE` entries), capturing before/after snapshots and request IP/User-Agent metadata.
+
 ---
 
 ## 3. Key Decisions & Trade-offs
@@ -125,7 +182,7 @@ npm run build      # Build production bundle into dist/
 | Area | Decision | Trade-off |
 |---|---|---|
 | **Tenant isolation** | `organizationId` is stored on every tenant-owned collection and derived strictly from the verified JWT + active `Membership` (`req.auth.organization._id`), never from request parameters. Cross-org lookups return `404` or `400 INVALID_ASSIGNEE`. | Every repository query must explicitly filter by `organizationId`, rather than relying on implicit Mongoose middleware plugins, keeping query behavior transparent and predictable. |
-| **Data model (RBAC)** | 3 global `Role` docs (`admin`, `agent`, `viewer`), 8 global `Permission` docs, 3 global `GroupPermission` docs (role defaults), and per-user `RolePermission` rows `(organizationId, userId, roleId, permissionId, assigned: 0 | 1)`. | Storing explicit `0`/`1` rows per user makes Admin permission toggles and queries straightforward, at the cost of `O(users * permissions)` rows instead of sparse override rows. |
+| **Data model (RBAC)** | 3 global `Role` docs (`admin`, `agent`, `viewer`), 8 global `Permission` docs, 3 global `GroupPermission` docs (role defaults), and per-user `RolePermission` rows `(organizationId, userId, roleId, permissionId, assigned: 0 or 1)`. | Storing explicit `0`/`1` rows per user makes Admin permission toggles and queries straightforward, at the cost of `O(users * permissions)` rows instead of sparse override rows. |
 | **Auth & session invalidation** | JWT signed with `membershipId`, `organizationId`, and `sessionVersion`, stored in both an `httpOnly` cookie and returned for `Bearer` clients. Changing a member's role/permissions or removing them increments `sessionVersion` and sends `session:revoked` over SSE. | Requires one `Membership` lookup per request instead of pure stateless JWT verification, in exchange for immediate server-side session revocation when permissions change. |
 | **Real-time updates** | Server-Sent Events (`GET /api/events`) with an in-memory `Map<organizationId, Set<client>>` filtered per connection by `canViewTickets` and `canManageMembers`. | Simpler than WebSockets over HTTP and Nginx (with `proxy_buffering off`), though multi-instance scaling would require Redis Pub/Sub. |
 | **Background SLA processing** | Durable `BackgroundJob` documents in MongoDB polled every `SLA_POLL_INTERVAL_MS` (`5s`) via atomic `findOneAndUpdate`, recovering interrupted `processing` jobs on startup. | Introduces up to a 5-second polling delay and periodic DB reads, avoiding an extra Redis/BullMQ dependency while guaranteeing restart survival. |
@@ -214,6 +271,7 @@ Error (`Backend/config/error_handler.js`):
 | Docker Compose setup | Done | `docker compose up` starts `mongo`, `backend`, and `frontend` with no manual steps |
 | Linting & formatting | Done | `oxlint` and `prettier` configured and passing in both `Backend/` and `Frontend/` |
 | Unit tests | Done | 15 unit tests across 4 suites in `Backend/test/` (`npm test` via `node:test`) |
+| CI pipeline | Done | GitHub Actions workflow in `.github/workflows/ci.yml` running lint, format checks, unit tests, and build |
 
 ---
 
@@ -249,7 +307,7 @@ Error (`Backend/config/error_handler.js`):
 ## 8. AI Usage
 
 - **Tools used:** Antigravity AI coding assistant.
-- **Used for:** Scaffolding the React/Vite + Tailwind frontend, OpenAPI 3.0.3 Swagger configuration, unit tests.
+- **Used for:** Scaffolding the React/Vite + Tailwind frontend, OpenAPI 3.0.3 Swagger configuration, unit tests, readme.
 - **Suggestions rejected or corrected:**
   1. **RBAC storage model:** Initially proposed `RolePermission` (org role defaults) + `UserPermission` (`allow`/`deny` overrides); rejected and replaced with global `Role` + `Permission` + `GroupPermission` (role-wise defaults) and per-user `RolePermission` (`assigned: 0 | 1`) rows linked via `roleId` and `groupPermissionId` on `User`.
   2. **Permission granularity:** Split the initially grouped `ticket:update` / `ticket:create` / `ticket:view` permissions into 8 separate permissions (`ticket:view`, `comment:view`, `ticket:create`, `comment:create`, `ticket:update_status`, `ticket:update_priority`, `ticket:update_assignee`, `member:manage`).
@@ -262,6 +320,9 @@ Error (`Backend/config/error_handler.js`):
 
 ```text
 Tenant_Management/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                  # GitHub Actions CI (lint, format, tests, build)
 ├── .gitignore
 ├── docker-compose.yml
 ├── README.md
