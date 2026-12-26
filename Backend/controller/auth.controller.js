@@ -1,4 +1,4 @@
-import { NODE_ENV } from '../config/env_config.js';
+import { COOKIE_SECURE } from '../config/env_config.js';
 import sendResponse from '../config/response_handler.js';
 import { formatCurrentSession, login, signup } from '../service/auth.service.js';
 
@@ -6,7 +6,7 @@ function getCookieOptions() {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: NODE_ENV === 'production',
+    secure: COOKIE_SECURE,
     maxAge: 7 * 24 * 60 * 60 * 1000,
   };
 }
@@ -71,7 +71,7 @@ export async function logoutController(req, res, next) {
     res.clearCookie('token', {
       httpOnly: true,
       sameSite: 'lax',
-      secure: NODE_ENV === 'production',
+      secure: COOKIE_SECURE,
     });
 
     if (req.auth?.organization?._id && req.auth?.user?._id) {

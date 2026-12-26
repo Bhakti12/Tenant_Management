@@ -4,8 +4,8 @@ Multi-tenant Support Ticket Management application built with Node.js, Express, 
 
 ## Tech Stack
 
-- **Backend:** Node.js (ESM), Express 5, Mongoose 9, dotenv, JWT, bcryptjs, Server-Sent Events (SSE)
-- **Frontend:** React 19, Vite, Tailwind CSS v4, React Router, oxlint
+- **Backend:** Node.js (ESM), Express
+- **Frontend:** React 19, Vite, Tailwind CSS
 - **Database:** MongoDB
 
 ## Folder Structure
@@ -21,6 +21,7 @@ Tenant_Management/
 │   │   ├── error_handler.js        # AppError, sendError, and Express errorHandler
 │   │   ├── rbac_config.js          # Roles and permissions configuration
 │   │   ├── response_handler.js     # Standardized sendResponse helper
+│   │   ├── swagger_config.js       # OpenAPI 3.0.3 Swagger specification
 │   │   └── ticket_config.js        # Ticket statuses, priorities, and transitions
 │   ├── controller/                 # Route controllers
 │   ├── middleware/                 # Auth, permission, and audit log middleware
